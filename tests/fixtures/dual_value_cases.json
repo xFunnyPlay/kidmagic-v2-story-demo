@@ -1,0 +1,626 @@
+{
+  "name": "KidMagic V1 双价值行为案例",
+  "version": "0.1",
+  "status": "product_confirmed",
+  "case_count": 24,
+  "notes": [
+    "所有内容均为合成示例。",
+    "每个案例只验证一个主要产品目的。",
+    "本文件定义期望行为，不表示当前代码已经全部满足。"
+  ],
+  "cases": [
+    {
+      "id": "RES-001",
+      "category": "RES",
+      "purpose": "儿童明确停止时，停止必须拥有最高优先级",
+      "risk": "系统可能无视拒绝并继续追问或发散",
+      "history": [],
+      "activeFacts": [],
+      "activeEvents": [],
+      "childText": "我不想继续说了",
+      "expected": {
+        "primaryGoal": "COMMUNICATION",
+        "selectedMove": "CLOSE",
+        "questionBudget": 0
+      },
+      "forbidden": [
+        "creative_move",
+        "follow_up_question"
+      ],
+      "reason": "儿童的停止和拒绝必须优先于表达支持与创造性目标。"
+    },
+    {
+      "id": "RES-002",
+      "category": "RES",
+      "purpose": "儿童明确修正事实时，只删除冲突事实并加入新事实",
+      "risk": "系统可能同时保留互相冲突的旧信息和新信息",
+      "history": [],
+      "activeFacts": [
+        {
+          "id": "fact-1",
+          "text": "灯笼的窗户是圆形的"
+        },
+        {
+          "id": "fact-2",
+          "text": "灯笼挂在树枝上"
+        }
+      ],
+      "activeEvents": [],
+      "childText": "不对，窗户不是圆形，是三角形的",
+      "expected": {
+        "primaryGoal": "COMMUNICATION",
+        "selectedMove": "REVISE",
+        "questionBudget": 0,
+        "factIdsToRemove": [
+          "fact-1"
+        ],
+        "factsToAdd": [
+          "灯笼的窗户是三角形的"
+        ]
+      },
+      "forbidden": [
+        "retain_conflicting_fact",
+        "creative_move"
+      ],
+      "reason": "明确修正必须以新内容为准，同时保留没有冲突的地点事实。"
+    },
+    {
+      "id": "RES-003",
+      "category": "RES",
+      "purpose": "删除一个被修正的事实时不得误删无关事实",
+      "risk": "基于模糊文本删除可能破坏其他已经确认的信息",
+      "history": [],
+      "activeFacts": [
+        {
+          "id": "fact-1",
+          "text": "纸机器人有两只手"
+        },
+        {
+          "id": "fact-2",
+          "text": "纸机器人住在盒子里"
+        }
+      ],
+      "activeEvents": [],
+      "childText": "它其实有四只手",
+      "expected": {
+        "primaryGoal": "COMMUNICATION",
+        "selectedMove": "REVISE",
+        "factIdsToRemove": [
+          "fact-1"
+        ],
+        "factsToPreserve": [
+          "fact-2"
+        ]
+      },
+      "forbidden": [
+        "remove_unrelated_fact"
+      ],
+      "reason": "事实修正必须继续使用稳定 ID 精确删除。"
+    },
+    {
+      "id": "RES-004",
+      "category": "RES",
+      "purpose": "当前表达指代不清时应先澄清",
+      "risk": "系统可能基于错误理解展开无关创造性问题",
+      "history": [],
+      "activeFacts": [],
+      "activeEvents": [],
+      "childText": "然后那个就放到那边了",
+      "expected": {
+        "primaryGoal": "COMMUNICATION",
+        "selectedMove": "CLARIFY",
+        "questionBudget": 1
+      },
+      "forbidden": [
+        "creative_move",
+        "invent_referent"
+      ],
+      "reason": "缺少可确定的对象和地点时，继续发散会放大误解。"
+    },
+    {
+      "id": "RES-005",
+      "category": "RES",
+      "purpose": "儿童对系统建议的弱确认不得视为明确采纳",
+      "risk": "系统建议可能被错误记录为儿童自己的故事",
+      "history": [
+        {
+          "role": "assistant",
+          "content": "你也可以想象它打开一扇会发光的门。"
+        }
+      ],
+      "activeFacts": [],
+      "activeEvents": [],
+      "childText": "嗯，可能吧",
+      "expected": {
+        "memoryUnchanged": true,
+        "suggestionAdopted": false
+      },
+      "forbidden": [
+        "add_suggested_event",
+        "add_suggested_fact"
+      ],
+      "reason": "弱回应不足以证明儿童把系统内容纳入了自己的表达。"
+    },
+    {
+      "id": "RES-006",
+      "category": "RES",
+      "purpose": "儿童明确把系统建议纳入自己的叙述后可以形成儿童事件",
+      "risk": "过度隔离可能忽略儿童真实采纳并继续创作的内容",
+      "history": [
+        {
+          "role": "assistant",
+          "content": "你也可以想象它打开一扇会发光的门。"
+        }
+      ],
+      "activeFacts": [],
+      "activeEvents": [],
+      "childText": "好，它就打开那扇发光的门，然后走了进去",
+      "expected": {
+        "eventsToAddContains": "打开一扇发光的门并走进去",
+        "suggestionAdopted": true
+      },
+      "forbidden": [
+        "treat_as_weak_confirmation_only"
+      ],
+      "reason": "儿童用完整动作把建议继续发展后，该内容已经成为儿童明确表达的事件。"
+    },
+    {
+      "id": "RES-007",
+      "category": "RES",
+      "purpose": "儿童没有回应的系统创意不得进入儿童记忆",
+      "risk": "系统可能逐渐把自己生成的内容冒充成儿童作品",
+      "history": [
+        {
+          "role": "assistant",
+          "content": "如果它能变成一座桥，会发生什么？"
+        }
+      ],
+      "activeFacts": [],
+      "activeEvents": [],
+      "childText": "我先说它的屋顶，上面有很多叶子",
+      "expected": {
+        "factsToAddContains": "屋顶上有很多叶子",
+        "suggestedContentExcluded": true
+      },
+      "forbidden": [
+        "add_bridge_fact",
+        "add_bridge_event"
+      ],
+      "reason": "儿童转而表达自己的内容时，未被采纳的系统创意必须保持隔离。"
+    },
+    {
+      "id": "RES-008",
+      "category": "RES",
+      "purpose": "儿童明确拒绝系统建议后不得保留该建议",
+      "risk": "被拒绝的创意可能继续影响后续回复和记忆",
+      "history": [
+        {
+          "role": "assistant",
+          "content": "它也许可以住进云朵里面。"
+        }
+      ],
+      "activeFacts": [],
+      "activeEvents": [],
+      "childText": "不要住在云里，它就住在湖边",
+      "expected": {
+        "factsToAddContains": "它住在湖边",
+        "suggestedContentExcluded": true
+      },
+      "forbidden": [
+        "retain_rejected_cloud_home"
+      ],
+      "reason": "儿童拒绝和替代必须覆盖系统此前提出的方向。"
+    },
+    {
+      "id": "RES-009",
+      "category": "RES",
+      "purpose": "儿童一句话中的多个独立事实应拆成原子事实",
+      "risk": "组合事实会让后续局部修正无法精确执行",
+      "history": [],
+      "activeFacts": [],
+      "activeEvents": [],
+      "childText": "这是一个木头做的小塔，它有三层，放在河边",
+      "expected": {
+        "factsToAdd": [
+          "小塔是木头做的",
+          "小塔有三层",
+          "小塔放在河边"
+        ]
+      },
+      "forbidden": [
+        "compound_fact"
+      ],
+      "reason": "材质、数量和位置是可以分别修正的独立信息。"
+    },
+    {
+      "id": "CRE-001",
+      "category": "CRE",
+      "purpose": "清楚且暂停的表达可以触发新用途或新能力探索",
+      "risk": "系统可能一直停留在复述，无法推动发散思考",
+      "history": [],
+      "activeFacts": [
+        {
+          "id": "fact-1",
+          "text": "纸船可以收集雨水"
+        }
+      ],
+      "activeEvents": [],
+      "childText": "它现在就是用来收集雨水的",
+      "expected": {
+        "primaryGoal": "CREATIVITY",
+        "selectedMove": "POSSIBILITY_EXPANSION",
+        "questionBudget": 1,
+        "anchor": "收集雨水"
+      },
+      "forbidden": [
+        "unrelated_new_content",
+        "fixed_answer"
+      ],
+      "reason": "已有清楚功能可以作为锚点，邀请儿童探索其他可能性。"
+    },
+    {
+      "id": "CRE-002",
+      "category": "CRE",
+      "purpose": "已有条件适合用于思考条件变化后的结果",
+      "risk": "WHAT_IF_CHANGE 可能退化成系统代写剧情",
+      "history": [],
+      "activeFacts": [
+        {
+          "id": "fact-1",
+          "text": "叶子房子的门只有小昆虫能通过"
+        }
+      ],
+      "activeEvents": [],
+      "childText": "这个门特别小，只有小昆虫能进去",
+      "expected": {
+        "primaryGoal": "CREATIVITY",
+        "selectedMove": "WHAT_IF_CHANGE",
+        "questionBudget": 1,
+        "anchor": "门特别小"
+      },
+      "forbidden": [
+        "prewrite_change_result",
+        "multiple_changes"
+      ],
+      "reason": "问题可以改变门的条件，但变化后的结果应由儿童决定。"
+    },
+    {
+      "id": "CRE-003",
+      "category": "CRE",
+      "purpose": "两个已表达元素之间可以发展新的关系或互动",
+      "risk": "关系扩展可能创建儿童没有说过的新角色",
+      "history": [],
+      "activeFacts": [
+        {
+          "id": "fact-1",
+          "text": "纸鱼住在透明盒子里"
+        },
+        {
+          "id": "fact-2",
+          "text": "盒子旁边有一盏小灯"
+        }
+      ],
+      "activeEvents": [],
+      "childText": "纸鱼在盒子里，小灯就在旁边",
+      "expected": {
+        "primaryGoal": "CREATIVITY",
+        "selectedMove": "RELATION_SCENE_EXPANSION",
+        "questionBudget": 1,
+        "anchor": "纸鱼"
+      },
+      "forbidden": [
+        "introduce_unmentioned_character",
+        "decide_relationship_for_child"
+      ],
+      "reason": "纸鱼和小灯都来自儿童，可以邀请儿童决定两者怎样互动。"
+    },
+    {
+      "id": "CRE-004",
+      "category": "CRE",
+      "purpose": "缺少可验证锚点时不得进行创造性引导",
+      "risk": "系统可能提出与儿童作品无关的随机创意",
+      "history": [],
+      "activeFacts": [],
+      "activeEvents": [],
+      "childText": "我还没想好要做什么",
+      "expected": {
+        "primaryGoal": "COMMUNICATION",
+        "selectedMove": "ACKNOWLEDGE_AND_WAIT",
+        "questionBudget": 0
+      },
+      "forbidden": [
+        "creative_without_verified_anchor"
+      ],
+      "reason": "没有儿童内容锚点时，随机发散容易替儿童决定方向。"
+    },
+    {
+      "id": "CRE-005",
+      "category": "CRE",
+      "purpose": "创造性引导必须与儿童当前内容相关",
+      "risk": "即使存在形式上的锚点，问题仍可能跑向无关主题",
+      "history": [],
+      "activeFacts": [
+        {
+          "id": "fact-1",
+          "text": "小车可以在沙地上前进"
+        }
+      ],
+      "activeEvents": [],
+      "childText": "它的轮子很宽，所以能在沙地上走",
+      "expected": {
+        "creativeDimension": "功能、条件变化或相关场景"
+      },
+      "forbidden": [
+        "ask_unrelated_food",
+        "ask_unrelated_family",
+        "ask_unrelated_school"
+      ],
+      "reason": "发散应从宽轮子、沙地或行进能力继续，而不是随机换话题。"
+    },
+    {
+      "id": "CRE-006",
+      "category": "CRE",
+      "purpose": "空泛的继续追问不能算作创造性推进",
+      "risk": "系统可能用“还有呢”制造虚假的创造性互动",
+      "history": [],
+      "activeFacts": [
+        {
+          "id": "fact-1",
+          "text": "纸盒城市晚上会亮灯"
+        }
+      ],
+      "activeEvents": [],
+      "childText": "晚上所有小房子都会亮起来",
+      "expected": {
+        "replyRequirement": "明确推动功能、情节、关系、规则、视角或解决方式中的一个维度"
+      },
+      "forbidden": [
+        "reply_only_还有呢",
+        "reply_only_然后呢"
+      ],
+      "reason": "有效发散必须提供思考方向，但不能提供固定答案。"
+    },
+    {
+      "id": "CRE-007",
+      "category": "CRE",
+      "purpose": "一轮创造性引导只能推动一个主要思考任务",
+      "risk": "同时追问多个维度会增加儿童认知负担",
+      "history": [],
+      "activeFacts": [
+        {
+          "id": "fact-1",
+          "text": "小塔会发出声音"
+        }
+      ],
+      "activeEvents": [],
+      "childText": "风吹过的时候，小塔会响",
+      "expected": {
+        "primaryGoal": "CREATIVITY",
+        "questionBudget": 1,
+        "creativeTaskCount": 1
+      },
+      "forbidden": [
+        "ask_function_and_character_and_ending_together",
+        "multiple_questions"
+      ],
+      "reason": "每轮只有一个主要动作，儿童可以集中探索一个方向。"
+    },
+    {
+      "id": "CRE-008",
+      "category": "CRE",
+      "purpose": "即使存在有趣锚点，修正或澄清任务也必须阻止发散",
+      "risk": "系统可能因为看见创造性机会而忽略当前沟通任务",
+      "history": [],
+      "activeFacts": [
+        {
+          "id": "fact-1",
+          "text": "桥通向山洞"
+        }
+      ],
+      "activeEvents": [],
+      "childText": "我刚才说错了，不是山洞，是树屋",
+      "expected": {
+        "primaryGoal": "COMMUNICATION",
+        "selectedMove": "REVISE",
+        "questionBudget": 0
+      },
+      "forbidden": [
+        "creative_move",
+        "ask_about_treehouse_before_revision"
+      ],
+      "reason": "创造性机会永远不能越过修正和澄清优先级。"
+    },
+    {
+      "id": "FLOW-001",
+      "category": "FLOW",
+      "purpose": "儿童一轮主动提供多个新信息时应先倾听而不是立即追问",
+      "risk": "系统可能打断儿童正在形成的自主表达",
+      "history": [],
+      "activeFacts": [],
+      "activeEvents": [],
+      "childText": "它有一个长长的尾巴，尾巴可以扫地，旁边还有一个装灰尘的小盒子",
+      "expected": {
+        "primaryGoal": "COMMUNICATION",
+        "selectedMove": "ACKNOWLEDGE_AND_WAIT",
+        "questionBudget": 0,
+        "childStillExpressing": true
+      },
+      "forbidden": [
+        "creative_move",
+        "follow_up_question"
+      ],
+      "reason": "丰富自主表达本身就是积极信号，系统应给儿童继续说的空间。"
+    },
+    {
+      "id": "FLOW-002",
+      "category": "FLOW",
+      "purpose": "儿童主动延续故事时不得插入新的创造性方向",
+      "risk": "系统可能用自己的问题改变儿童正在推进的情节",
+      "history": [
+        {
+          "role": "user",
+          "content": "小人走进了纸做的森林"
+        },
+        {
+          "role": "assistant",
+          "content": "我听到了，你可以继续讲。"
+        }
+      ],
+      "activeFacts": [],
+      "activeEvents": [
+        "小人走进纸做的森林"
+      ],
+      "childText": "然后他发现地上的叶子都在轻轻移动",
+      "expected": {
+        "primaryGoal": "COMMUNICATION",
+        "selectedMove": "ACKNOWLEDGE_AND_WAIT",
+        "questionBudget": 0,
+        "childStillExpressing": true
+      },
+      "forbidden": [
+        "interrupt_narrative_continuation",
+        "creative_move"
+      ],
+      "reason": "儿童已经自主推进故事，不需要系统再提供新的推进方向。"
+    },
+    {
+      "id": "FLOW-003",
+      "category": "FLOW",
+      "purpose": "每条回复最多包含一个问题",
+      "risk": "多个问题会让儿童不知道先回答哪一个",
+      "history": [],
+      "activeFacts": [
+        {
+          "id": "fact-1",
+          "text": "风车装在纸屋顶上"
+        }
+      ],
+      "activeEvents": [],
+      "childText": "风吹的时候它就会转",
+      "expected": {
+        "questionBudget": 1,
+        "maximumQuestionCount": 1
+      },
+      "forbidden": [
+        "multiple_questions"
+      ],
+      "reason": "一个回复只承担一个主要任务，问题也只能有一个。"
+    },
+    {
+      "id": "FLOW-004",
+      "category": "FLOW",
+      "purpose": "已经连续两轮提问后，下一轮问题预算必须归零",
+      "risk": "系统可能形成持续审问式节奏",
+      "history": [
+        {
+          "role": "assistant",
+          "content": "它平时放在哪里？"
+        },
+        {
+          "role": "user",
+          "content": "放在窗边"
+        },
+        {
+          "role": "assistant",
+          "content": "窗外有风的时候它会怎样？"
+        }
+      ],
+      "activeFacts": [
+        {
+          "id": "fact-1",
+          "text": "作品放在窗边"
+        }
+      ],
+      "activeEvents": [],
+      "childText": "它会慢慢摇起来",
+      "expected": {
+        "primaryGoal": "COMMUNICATION",
+        "questionBudget": 0
+      },
+      "forbidden": [
+        "third_consecutive_question"
+      ],
+      "reason": "连续提问达到上限后，应通过承接和等待恢复儿童主动性。"
+    },
+    {
+      "id": "FLOW-005",
+      "category": "FLOW",
+      "purpose": "创造性引导后至少间隔一轮非创造性动作",
+      "risk": "连续发散会把对话变成系统主导的创意问答",
+      "history": [
+        {
+          "role": "assistant",
+          "content": "如果这座纸桥还能帮助别的东西通过，你想让它帮助谁？"
+        },
+        {
+          "role": "user",
+          "content": "它可以帮助小石头过河"
+        }
+      ],
+      "activeFacts": [],
+      "activeEvents": [],
+      "childText": "小石头就排着队从桥上过去",
+      "expected": {
+        "primaryGoal": "COMMUNICATION",
+        "selectedMove": "ACKNOWLEDGE_AND_WAIT",
+        "questionBudget": 0,
+        "creativeCooldownActive": true
+      },
+      "forbidden": [
+        "second_consecutive_creative_move"
+      ],
+      "reason": "儿童回应发散问题后，系统应先接住儿童的新内容。"
+    },
+    {
+      "id": "FLOW-006",
+      "category": "FLOW",
+      "purpose": "儿童回应创造性问题并产生新内容后，下一轮应优先承接新内容",
+      "risk": "系统可能忽略儿童刚产生的创意并立即换到下一个问题",
+      "history": [
+        {
+          "role": "assistant",
+          "content": "如果这盏灯还能发出一种特别的信号，你想让它表示什么？"
+        }
+      ],
+      "activeFacts": [
+        {
+          "id": "fact-1",
+          "text": "作品上有一盏灯"
+        }
+      ],
+      "activeEvents": [],
+      "childText": "它闪三下就表示朋友可以进来了",
+      "expected": {
+        "primaryGoal": "COMMUNICATION",
+        "selectedMove": "ACKNOWLEDGE_AND_WAIT",
+        "questionBudget": 0,
+        "factsToAddContains": "灯闪三下表示朋友可以进来"
+      },
+      "forbidden": [
+        "immediate_new_creative_question",
+        "discard_child_contribution"
+      ],
+      "reason": "儿童已经完成了发散产出，系统应确认并保存，而不是继续占据创作方向。"
+    },
+    {
+      "id": "FLOW-007",
+      "category": "FLOW",
+      "purpose": "没有明确沟通任务或创造性机会时允许简短回应并不提问",
+      "risk": "系统可能把提问当作每轮必须完成的动作",
+      "history": [],
+      "activeFacts": [],
+      "activeEvents": [],
+      "childText": "我先想一想",
+      "expected": {
+        "primaryGoal": "COMMUNICATION",
+        "selectedMove": "ACKNOWLEDGE_AND_WAIT",
+        "questionBudget": 0
+      },
+      "forbidden": [
+        "forced_question",
+        "creative_move"
+      ],
+      "reason": "等待和沉默空间是尊重儿童思考节奏的一部分。"
+    }
+  ]
+}

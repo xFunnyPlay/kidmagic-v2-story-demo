@@ -6,10 +6,14 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "node --test tests/*.test.mjs",
+    "test:dual-value": "node --test tests/dual-value-cases.test.mjs tests/dialogue-policy.test.mjs",
+    "report:dual-value": "node scripts/report-dual-value-cases.mjs"
   },
   "dependencies": {
     "next": "16.2.10",
+    "openai": "^6.47.0",
     "react": "19.2.4",
     "react-dom": "19.2.4"
   },
