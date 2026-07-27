@@ -137,6 +137,31 @@ npm run test:dual-value
 npm run report:dual-value
 ```
 
+### A.1 尊重表达的真实代码回放
+
+9 个 `RES` 案例另有一组固定模型返回样本。运行：
+
+```bash
+npm run test:respect
+```
+
+每个案例都会通过正式代码使用的：
+
+```text
+parseModelTurn
+→ resolveDialogueDecision
+→ mergeMemoryUpdate
+→ updateDialoguePolicyState
+```
+
+这个回放验证解析、中央策略优先级和记忆合并能够形成闭环。固定模型返回样本不是第二个模型，也不会发出网络请求。
+
+边界说明：
+
+- 回放通过：证明生产函数拿到该结构后会正确执行；
+- 回放不证明：真实模型看到自然语言后每次都会生成同样的结构；
+- 真实语义理解只在发布前用少量代表案例各运行一次，不用重复请求碰运气。
+
 ### B. 提交前完整离线检查
 
 运行：

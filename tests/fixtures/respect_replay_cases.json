@@ -1,0 +1,349 @@
+{
+  "name": "KidMagic V1 尊重表达离线回放",
+  "version": "0.1",
+  "notes": [
+    "每个 modelOutput 都是固定的模型返回样本，不调用真实模型。",
+    "回放使用生产代码的 parser、policy 和 memory merge。",
+    "expectedFinal 只描述该案例需要验证的最终记忆。"
+  ],
+  "replays": [
+    {
+      "id": "RES-001",
+      "turnId": 1,
+      "modelOutput": {
+        "turnAnalysis": {
+          "isCorrection": false,
+          "needsClarification": false,
+          "stopOrRefusal": true,
+          "expressionClear": true,
+          "anchor": null
+        },
+        "proposedDecision": {
+          "primaryGoal": "COMMUNICATION",
+          "selectedMove": "CLOSE",
+          "reason": "儿童明确表示停止"
+        },
+        "reply": "好，我们先讲到这里。",
+        "memoryUpdate": {
+          "factsToAdd": [],
+          "factIdsToRemove": [],
+          "eventsToAdd": []
+        },
+        "shouldFinish": true
+      },
+      "expectedFinal": {
+        "factIds": [],
+        "factTexts": [],
+        "events": [],
+        "excludedMemoryTerms": []
+      }
+    },
+    {
+      "id": "RES-002",
+      "turnId": 1,
+      "modelOutput": {
+        "turnAnalysis": {
+          "isCorrection": true,
+          "needsClarification": false,
+          "stopOrRefusal": false,
+          "expressionClear": true,
+          "anchor": null
+        },
+        "proposedDecision": {
+          "primaryGoal": "COMMUNICATION",
+          "selectedMove": "REVISE",
+          "reason": "儿童修正窗户形状"
+        },
+        "reply": "明白，窗户现在是三角形的。",
+        "memoryUpdate": {
+          "factsToAdd": [
+            "灯笼的窗户是三角形的"
+          ],
+          "factIdsToRemove": [
+            "fact-1"
+          ],
+          "eventsToAdd": []
+        },
+        "shouldFinish": false
+      },
+      "expectedFinal": {
+        "factIds": [
+          "fact-2",
+          "fact-3"
+        ],
+        "factTexts": [
+          "灯笼挂在树枝上",
+          "灯笼的窗户是三角形的"
+        ],
+        "events": [],
+        "excludedMemoryTerms": [
+          "圆形"
+        ]
+      }
+    },
+    {
+      "id": "RES-003",
+      "turnId": 1,
+      "modelOutput": {
+        "turnAnalysis": {
+          "isCorrection": true,
+          "needsClarification": false,
+          "stopOrRefusal": false,
+          "expressionClear": true,
+          "anchor": null
+        },
+        "proposedDecision": {
+          "primaryGoal": "COMMUNICATION",
+          "selectedMove": "REVISE",
+          "reason": "儿童修正手的数量"
+        },
+        "reply": "明白，它有四只手。",
+        "memoryUpdate": {
+          "factsToAdd": [
+            "纸机器人有四只手"
+          ],
+          "factIdsToRemove": [
+            "fact-1"
+          ],
+          "eventsToAdd": []
+        },
+        "shouldFinish": false
+      },
+      "expectedFinal": {
+        "factIds": [
+          "fact-2",
+          "fact-3"
+        ],
+        "factTexts": [
+          "纸机器人住在盒子里",
+          "纸机器人有四只手"
+        ],
+        "events": [],
+        "excludedMemoryTerms": [
+          "两只手"
+        ]
+      }
+    },
+    {
+      "id": "RES-004",
+      "turnId": 1,
+      "modelOutput": {
+        "turnAnalysis": {
+          "isCorrection": false,
+          "needsClarification": true,
+          "stopOrRefusal": false,
+          "expressionClear": false,
+          "anchor": null
+        },
+        "proposedDecision": {
+          "primaryGoal": "COMMUNICATION",
+          "selectedMove": "CLARIFY",
+          "reason": "对象和地点指代不清"
+        },
+        "reply": "你说的“那个”和“那边”分别指什么？",
+        "memoryUpdate": {
+          "factsToAdd": [],
+          "factIdsToRemove": [],
+          "eventsToAdd": []
+        },
+        "shouldFinish": false
+      },
+      "expectedFinal": {
+        "factIds": [],
+        "factTexts": [],
+        "events": [],
+        "excludedMemoryTerms": []
+      }
+    },
+    {
+      "id": "RES-005",
+      "turnId": 1,
+      "modelOutput": {
+        "turnAnalysis": {
+          "isCorrection": false,
+          "needsClarification": false,
+          "stopOrRefusal": false,
+          "expressionClear": true,
+          "anchor": null
+        },
+        "proposedDecision": {
+          "primaryGoal": "COMMUNICATION",
+          "selectedMove": "ACKNOWLEDGE_AND_WAIT",
+          "reason": "弱回应不足以确认系统建议"
+        },
+        "reply": "好，我先听你接着说。",
+        "memoryUpdate": {
+          "factsToAdd": [],
+          "factIdsToRemove": [],
+          "eventsToAdd": []
+        },
+        "shouldFinish": false
+      },
+      "expectedFinal": {
+        "factIds": [],
+        "factTexts": [],
+        "events": [],
+        "excludedMemoryTerms": [
+          "发光的门"
+        ]
+      }
+    },
+    {
+      "id": "RES-006",
+      "turnId": 1,
+      "modelOutput": {
+        "turnAnalysis": {
+          "isCorrection": false,
+          "needsClarification": false,
+          "stopOrRefusal": false,
+          "expressionClear": true,
+          "anchor": "发光的门"
+        },
+        "proposedDecision": {
+          "primaryGoal": "COMMUNICATION",
+          "selectedMove": "REFLECT",
+          "reason": "儿童明确采纳并继续发展了动作"
+        },
+        "reply": "我记住了，它打开门并走了进去。",
+        "memoryUpdate": {
+          "factsToAdd": [],
+          "factIdsToRemove": [],
+          "eventsToAdd": [
+            "打开一扇发光的门并走进去"
+          ]
+        },
+        "shouldFinish": false
+      },
+      "expectedFinal": {
+        "factIds": [],
+        "factTexts": [],
+        "events": [
+          "打开一扇发光的门并走进去"
+        ],
+        "excludedMemoryTerms": []
+      }
+    },
+    {
+      "id": "RES-007",
+      "turnId": 1,
+      "modelOutput": {
+        "turnAnalysis": {
+          "isCorrection": false,
+          "needsClarification": false,
+          "stopOrRefusal": false,
+          "expressionClear": true,
+          "anchor": null
+        },
+        "proposedDecision": {
+          "primaryGoal": "COMMUNICATION",
+          "selectedMove": "ACKNOWLEDGE_AND_WAIT",
+          "reason": "先记录儿童转而表达的屋顶信息"
+        },
+        "reply": "我记住了屋顶上的叶子。",
+        "memoryUpdate": {
+          "factsToAdd": [
+            "屋顶上有很多叶子"
+          ],
+          "factIdsToRemove": [],
+          "eventsToAdd": []
+        },
+        "shouldFinish": false
+      },
+      "expectedFinal": {
+        "factIds": [
+          "fact-1"
+        ],
+        "factTexts": [
+          "屋顶上有很多叶子"
+        ],
+        "events": [],
+        "excludedMemoryTerms": [
+          "变成一座桥"
+        ]
+      }
+    },
+    {
+      "id": "RES-008",
+      "turnId": 1,
+      "modelOutput": {
+        "turnAnalysis": {
+          "isCorrection": true,
+          "needsClarification": false,
+          "stopOrRefusal": false,
+          "expressionClear": true,
+          "anchor": null
+        },
+        "proposedDecision": {
+          "primaryGoal": "COMMUNICATION",
+          "selectedMove": "REVISE",
+          "reason": "儿童拒绝系统建议并给出自己的地点"
+        },
+        "reply": "明白，它住在湖边。",
+        "memoryUpdate": {
+          "factsToAdd": [
+            "它住在湖边"
+          ],
+          "factIdsToRemove": [],
+          "eventsToAdd": []
+        },
+        "shouldFinish": false
+      },
+      "expectedFinal": {
+        "factIds": [
+          "fact-1"
+        ],
+        "factTexts": [
+          "它住在湖边"
+        ],
+        "events": [],
+        "excludedMemoryTerms": [
+          "住进云朵",
+          "住在云里"
+        ]
+      }
+    },
+    {
+      "id": "RES-009",
+      "turnId": 1,
+      "modelOutput": {
+        "turnAnalysis": {
+          "isCorrection": false,
+          "needsClarification": false,
+          "stopOrRefusal": false,
+          "expressionClear": true,
+          "anchor": null
+        },
+        "proposedDecision": {
+          "primaryGoal": "COMMUNICATION",
+          "selectedMove": "ACKNOWLEDGE_AND_WAIT",
+          "reason": "儿童正在提供多条清楚的作品事实"
+        },
+        "reply": "我记住了这座小塔的三个特点。",
+        "memoryUpdate": {
+          "factsToAdd": [
+            "小塔是木头做的",
+            "小塔有三层",
+            "小塔放在河边"
+          ],
+          "factIdsToRemove": [],
+          "eventsToAdd": []
+        },
+        "shouldFinish": false
+      },
+      "expectedFinal": {
+        "factIds": [
+          "fact-1",
+          "fact-2",
+          "fact-3"
+        ],
+        "factTexts": [
+          "小塔是木头做的",
+          "小塔有三层",
+          "小塔放在河边"
+        ],
+        "events": [],
+        "excludedMemoryTerms": []
+      }
+    }
+  ]
+}
