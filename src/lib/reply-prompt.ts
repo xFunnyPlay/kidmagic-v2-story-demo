@@ -46,6 +46,16 @@ export function buildV2ModelRequest(
 }
 
 function instructionForContract(contract: TurnContract): string {
+  if (
+    contract.acknowledgement === "CORRECTION" &&
+    contract.move === "GUIDE"
+  ) {
+    const dimension = contract.guidance.dimension;
+    const dimensionInstruction = dimension
+      ? DIMENSION_INSTRUCTIONS[dimension]
+      : "围绕儿童刚刚更正后的内容打开一个新可能。";
+    return `先明确接受儿童的修正，只采用最新说法，不重复旧错误；然后继续围绕新设定提出一个开放问题。${dimensionInstruction}`;
+  }
   switch (contract.move) {
     case "CLOSE":
       return "儿童想停止或已经结束。简短接受，不提问，不再发散。";

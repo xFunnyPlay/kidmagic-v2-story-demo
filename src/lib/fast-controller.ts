@@ -62,6 +62,25 @@ export function selectTurnContract(
   }
 
   if (looksLikeCorrection(text)) {
+    if (hasSubstantiveCorrection(text)) {
+      const dimension = chooseNextDimension(state);
+      const contract = buildContract({
+        move: "GUIDE",
+        acknowledgement: "CORRECTION",
+        dimension,
+        anchor: text,
+        reason: "correction_then_grounded_guidance",
+      });
+      return appliedSelection(state, turnId, contract, {
+        meaningfulTurnCount: state.meaningfulTurnCount + 1,
+        stuckStreak: 0,
+        usedDimensions: dedupeDimensions([
+          ...state.usedDimensions,
+          dimension,
+        ]),
+        lastDimension: dimension,
+      });
+    }
     const contract = buildContract({
       move: "REVISE",
       acknowledgement: "CORRECTION",
@@ -132,6 +151,12 @@ export function normalizeV2State(value: unknown): V2State {
 }
 
 export function fallbackReplyForContract(contract: TurnContract): string {
+  if (
+    contract.acknowledgement === "CORRECTION" &&
+    contract.guidance.enabled
+  ) {
+    return "好，以你刚说的新设定为准。围绕这个变化，你还想让什么变得不一样？";
+  }
   switch (contract.move) {
     case "CLOSE":
       return "好，我们先讲到这里。";
@@ -249,6 +274,16 @@ function looksLikeCorrection(text: string): boolean {
     "其实是",
     "不是",
   ].some((phrase) => text.includes(phrase));
+}
+
+function hasSubstantiveCorrection(text: string): boolean {
+  const withoutMarkers = text
+    .replace(
+      /不对|说错了|我改成|应该是|其实是|不是|而是|是/g,
+      "",
+    )
+    .replace(/[，。！？,.!?、\s]/g, "");
+  return withoutMarkers.length >= 2;
 }
 
 function looksLikeStuck(text: string): boolean {

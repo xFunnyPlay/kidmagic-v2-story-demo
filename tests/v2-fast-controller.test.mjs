@@ -43,11 +43,12 @@ test("early guidance rotates across creative dimensions", () => {
   assert.deepEqual(state.usedDimensions, CREATIVE_DIMENSION_ORDER);
 });
 
-test("correction is respected before new creative guidance", () => {
+test("substantive correction is respected and then continues guidance", () => {
   const previous = {
     ...INITIAL_V2_STATE,
     lastCompletedTurnId: 1,
     stuckStreak: 2,
+    usedDimensions: ["FUNCTION"],
   };
   const result = selectTurnContract(
     "不对，我刚才说错了，应该是圆形",
@@ -55,10 +56,21 @@ test("correction is respected before new creative guidance", () => {
     2,
   );
 
+  assert.equal(result.contract.move, "GUIDE");
+  assert.equal(result.contract.acknowledgement, "CORRECTION");
+  assert.equal(result.contract.guidance.enabled, true);
+  assert.equal(result.contract.guidance.dimension, "RELATION");
+  assert.equal(result.contract.questionBudget, 1);
+  assert.equal(result.nextState.stuckStreak, 0);
+});
+
+test("bare correction without new content does not invent a direction", () => {
+  const result = selectTurnContract("不对", INITIAL_V2_STATE, 1);
+
   assert.equal(result.contract.move, "REVISE");
+  assert.equal(result.contract.acknowledgement, "CORRECTION");
   assert.equal(result.contract.guidance.enabled, false);
   assert.equal(result.contract.questionBudget, 0);
-  assert.equal(result.nextState.stuckStreak, 0);
 });
 
 test("explicit stop closes without another question", () => {
