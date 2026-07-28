@@ -1,29 +1,19 @@
-import { NextResponse } from "next/server";
 import OpenAI from "openai";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import {
-  buildGuideTiming,
-  countRequestInputChars,
-} from "../../../lib/guide-timing";
+  fallbackReplyForContract,
+  selectTurnContract,
+} from "../../../lib/fast-controller.ts";
 import {
-  createFallbackDecision,
-  resolveDialogueDecision,
-  safeAcknowledgeReply,
-  updateDialoguePolicyState,
-} from "../../../lib/dialogue-policy";
-import {
-  buildV01ModelRequest,
-  buildV01SystemPrompt,
-  EMPTY_MEMORY_UPDATE,
-  getModelMessageContent,
-  mergeMemoryUpdate,
-  normalizeV01State,
-  parseModelTurn,
-} from "../../../lib/v01";
+  buildV2ModelRequest,
+  buildV2SystemPrompt,
+} from "../../../lib/reply-prompt.ts";
 import type {
+  ChatMessage,
   GuideRequest,
-  GuideResponse,
-} from "../../../types/guide";
+  GuideStreamEvent,
+  StreamDebug,
+} from "../../../types/v2";
 
 const apiKey = process.env.MODEL_API_KEY;
 const baseURL = process.env.MODEL_BASE_URL;
@@ -39,237 +29,252 @@ const client =
       })
     : null;
 
-const SAFE_REPLY = safeAcknowledgeReply();
-
-function getSafeCause(error: unknown) {
-  if (!(error instanceof Error) || !error.cause) return undefined;
-  const cause = error.cause;
-  if (cause instanceof Error) {
-    return {
-      name: cause.name,
-      message: cause.message,
-      code:
-        "code" in cause && typeof cause.code === "string"
-          ? cause.code
-          : undefined,
-    };
-  }
-  return typeof cause === "string" ? cause : "Unknown cause";
-}
+const MAX_MESSAGE_CHARS = 2000;
+const HISTORY_LIMIT = 6;
 
 export async function POST(request: Request) {
-  const requestReceivedAt = Date.now();
+  const requestReceivedAt = performance.now();
   let body: Partial<GuideRequest>;
 
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json(
-      { error: "请求内容无效", errorType: "invalid_request" },
-      { status: 400 },
-    );
+    return jsonError("请求内容无效", "invalid_request", 400);
   }
 
   if (
     typeof body.message !== "string" ||
     !body.message.trim() ||
+    body.message.trim().length > MAX_MESSAGE_CHARS ||
     typeof body.sessionId !== "string" ||
     !body.sessionId.trim() ||
-    !Number.isInteger(body.turnId) ||
-    (body.turnId ?? -1) < 1
+    !validTurnId(body.turnId)
   ) {
-    return NextResponse.json(
-      { error: "请求状态无效", errorType: "invalid_request" },
-      { status: 400 },
-    );
+    return jsonError("请求状态无效", "invalid_request", 400);
   }
 
   if (!client || !model) {
-    return NextResponse.json(
-      {
-        error: "模型服务配置不完整，请联系管理员。",
-        errorType: "configuration_error",
-      },
-      { status: 500 },
+    return jsonError(
+      "模型服务配置不完整，请检查 .env.local。",
+      "configuration_error",
+      500,
     );
   }
 
-  const previousState = normalizeV01State(body.v01State);
-  const turnId = body.turnId as number;
+  const childText = body.message.trim();
+  const turnId = body.turnId;
+  const controllerStartedAt = performance.now();
+  const selection = selectTurnContract(childText, body.v2State, turnId);
+  const localControllerMs = elapsedMs(
+    performance.now(),
+    controllerStartedAt,
+  );
+  if (!selection.applied) {
+    return jsonError("较旧或重复轮次已忽略", "stale_turn", 409);
+  }
+
+  const history = sanitizeHistory(body.history);
+  const systemPrompt = buildV2SystemPrompt(selection.contract);
+  const messages: ChatCompletionMessageParam[] = [
+    { role: "system", content: systemPrompt },
+    ...history,
+    { role: "user", content: childText },
+  ];
+  const requestInputChars = messages.reduce(
+    (total, message) =>
+      total +
+      (typeof message.content === "string" ? message.content.length : 0),
+    0,
+  );
+
+  const encoder = new TextEncoder();
+  const responseStream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      enqueueEvent(controller, encoder, {
+        type: "meta",
+        turnId,
+        contract: selection.contract,
+      });
+
+      void streamModelReply({
+        controller,
+        encoder,
+        requestReceivedAt,
+        localControllerMs,
+        historyMessageCount: history.length,
+        requestInputChars,
+        messages,
+        turnId,
+        selection,
+      });
+    },
+  });
+
+  return new Response(responseStream, {
+    headers: {
+      "Content-Type": "application/x-ndjson; charset=utf-8",
+      "Cache-Control": "no-store, no-transform",
+      Connection: "keep-alive",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
+
+type StreamModelInput = {
+  controller: ReadableStreamDefaultController<Uint8Array>;
+  encoder: TextEncoder;
+  requestReceivedAt: number;
+  localControllerMs: number;
+  historyMessageCount: number;
+  requestInputChars: number;
+  messages: ChatCompletionMessageParam[];
+  turnId: number;
+  selection: ReturnType<typeof selectTurnContract>;
+};
+
+async function streamModelReply(input: StreamModelInput): Promise<void> {
+  const {
+    controller,
+    encoder,
+    requestReceivedAt,
+    localControllerMs,
+    historyMessageCount,
+    requestInputChars,
+    messages,
+    turnId,
+    selection,
+  } = input;
+  const modelStartedAt = performance.now();
+  let firstContentMs: number | null = null;
+  let fullReply = "";
+  let error: string | null = null;
 
   try {
-    const recentHistory = Array.isArray(body.history)
-      ? body.history.slice(-4)
-      : [];
-    const messages: ChatCompletionMessageParam[] = [
-      { role: "system", content: buildV01SystemPrompt(previousState) },
-      ...recentHistory,
-      { role: "user", content: body.message.trim() },
-    ];
-    const historyMessageCount = recentHistory.length;
-    const requestInputChars = countRequestInputChars(messages);
-
-    const modelRequestStartedAt = Date.now();
-    const modelRequest = buildV01ModelRequest(model, messages);
-    const completion = await client.chat.completions.create(modelRequest);
-    const modelResponseReceivedAt = Date.now();
-    const content = getModelMessageContent(
-      completion.choices[0]?.message,
-    );
-    const contentPresent = content.trim().length > 0;
-    const contentLength = content.length;
-    const parseResult = parseModelTurn(content);
-
-    if (parseResult.status !== "ok") {
-      const fallbackDecision = createFallbackDecision(parseResult.status);
-      const timing = buildGuideTiming({
-        requestReceivedAt,
-        modelRequestStartedAt,
-        modelResponseReceivedAt,
-        responsePreparedAt: Date.now(),
-        historyMessageCount,
-        requestInputChars,
-        modelContentLength: contentLength,
+    const modelRequest = buildV2ModelRequest(model as string, messages);
+    const completion = await client!.chat.completions.create(modelRequest);
+    for await (const chunk of completion) {
+      const content = chunk.choices[0]?.delta?.content;
+      if (typeof content !== "string" || !content) continue;
+      if (firstContentMs === null) {
+        firstContentMs = elapsedMs(performance.now(), requestReceivedAt);
+      }
+      fullReply += content;
+      enqueueEvent(controller, encoder, {
+        type: "delta",
+        text: content,
       });
-      const response: GuideResponse = {
-        reply: SAFE_REPLY,
-        action: fallbackDecision.selectedMove,
-        memoryUpdate: EMPTY_MEMORY_UPDATE,
-        v01State: previousState,
-        shouldFinish: false,
-        decision: fallbackDecision,
-        debug: {
-          mode: "fallback",
-          questionGoal: "安全降级",
-          usedKeywords: [],
-          latencyMs: timing.modelLatencyMs,
-          ...timing,
-          error: parseResult.status,
-          parseStatus: parseResult.status,
-          parseSource: parseResult.source,
-          contentPresent,
-          contentLength,
-          rawPreview: content.slice(0, 300),
-          factsNormalization: parseResult.factsNormalization,
-          parsedAction: parseResult.parsedAction,
-          receivedMemoryUpdate: parseResult.receivedMemoryUpdate,
-          primaryGoal: fallbackDecision.primaryGoal,
-          selectedMove: fallbackDecision.selectedMove,
-          creativeDimension: fallbackDecision.creativeDimension,
-          anchor: fallbackDecision.anchor,
-          questionBudget: fallbackDecision.questionBudget,
-          supportLevel: fallbackDecision.supportLevel,
-          stuckStreak: previousState.stuckStreak,
-          decisionAccepted: fallbackDecision.accepted,
-          fallbackReason: fallbackDecision.fallbackReason,
-        },
-      };
-      return NextResponse.json(response);
     }
-
-    const parsed = parseResult.parsed;
-    const resolution = resolveDialogueDecision({
-      currentMessage: body.message.trim(),
-      currentState: previousState,
-      turnAnalysis: parsed.turnAnalysis,
-      proposedDecision: parsed.proposedDecision,
-      memoryUpdate: parsed.memoryUpdate,
-      shouldFinish: parsed.shouldFinish,
-      proposedReply: parsed.reply,
-    });
-    const merged = mergeMemoryUpdate(
-      previousState,
-      parsed.memoryUpdate,
-      resolution.decision.selectedMove,
-      turnId,
-    );
-    const staleDecision = createFallbackDecision(
-      "stale_turn",
-      "较旧或重复轮次不更新状态",
-    );
-    const decision = merged.applied ? resolution.decision : staleDecision;
-    const reply = merged.applied
-      ? Array.from(resolution.reply).slice(0, 40).join("")
-      : SAFE_REPLY;
-    const state = merged.applied
-      ? updateDialoguePolicyState(
-          merged.state,
-          decision,
-          reply,
-          parsed.turnAnalysis,
-        )
-      : merged.state;
-    const action = decision.selectedMove;
-    const timing = buildGuideTiming({
-      requestReceivedAt,
-      modelRequestStartedAt,
-      modelResponseReceivedAt,
-      responsePreparedAt: Date.now(),
-      historyMessageCount,
-      requestInputChars,
-      modelContentLength: contentLength,
-    });
-    const response: GuideResponse = {
-      reply,
-      action,
-      memoryUpdate: merged.applied ? parsed.memoryUpdate : EMPTY_MEMORY_UPDATE,
-      v01State: state,
-      shouldFinish: merged.applied && decision.selectedMove === "CLOSE",
-      decision,
-      debug: {
-        mode: "model",
-        questionGoal: decision.reason,
-        usedKeywords: [],
-        latencyMs: timing.modelLatencyMs,
-        ...timing,
-        error: merged.applied ? null : "stale_turn",
-        parseStatus: "ok",
-        parseSource: parseResult.source,
-        contentPresent,
-        contentLength,
-        factsNormalization: parseResult.factsNormalization,
-        parsedAction: parseResult.parsedAction,
-        receivedMemoryUpdate: parseResult.receivedMemoryUpdate,
-        primaryGoal: decision.primaryGoal,
-        selectedMove: decision.selectedMove,
-        creativeDimension: decision.creativeDimension,
-        anchor: decision.anchor,
-        questionBudget: decision.questionBudget,
-        supportLevel: decision.supportLevel,
-        stuckStreak: state.stuckStreak,
-        decisionAccepted: decision.accepted,
-        fallbackReason: decision.fallbackReason,
-      },
-    };
-
-    console.log("[guide] request complete", {
-      sessionId: body.sessionId,
-      turnId: body.turnId,
-      latencyMs: Date.now() - requestReceivedAt,
-      action,
-      error: response.debug.error,
-    });
-    return NextResponse.json(response);
-  } catch (error) {
-    const apiError = error as {
-      status?: number;
-      code?: string;
-      request_id?: string;
-    };
-    console.error("[guide] upstream API request failed", {
-      name: error instanceof Error ? error.name : "UnknownError",
-      message: error instanceof Error ? error.message : "Unknown error",
-      status: apiError.status,
-      code: apiError.code,
-      requestId: apiError.request_id,
-      cause: getSafeCause(error),
-    });
-    return NextResponse.json(
-      {
-        error: "模型服务调用失败，请稍后再试。",
-        errorType: "upstream_api_error",
-      },
-      { status: 502 },
-    );
+  } catch (cause) {
+    error = "upstream_api_error";
+    console.error("[guide-v2] upstream request failed", safeError(cause));
   }
+
+  if (!fullReply.trim()) {
+    const fallback = fallbackReplyForContract(selection.contract);
+    if (firstContentMs === null) {
+      firstContentMs = elapsedMs(performance.now(), requestReceivedAt);
+    }
+    fullReply = fallback;
+    enqueueEvent(controller, encoder, {
+      type: "delta",
+      text: fallback,
+    });
+    error ??= "empty_model_reply";
+  }
+
+  const debug: StreamDebug = {
+    localControllerMs,
+    firstContentMs,
+    modelLatencyMs: elapsedMs(performance.now(), modelStartedAt),
+    totalLatencyMs: elapsedMs(performance.now(), requestReceivedAt),
+    historyMessageCount,
+    requestInputChars,
+    error,
+  };
+  enqueueEvent(controller, encoder, {
+    type: "done",
+    turnId,
+    v2State: selection.nextState,
+    contract: selection.contract,
+    debug,
+  });
+  controller.close();
+
+  console.log("[guide-v2] request complete", {
+    turnId,
+    move: selection.contract.move,
+    dimension: selection.contract.guidance.dimension,
+    firstContentMs,
+    totalLatencyMs: debug.totalLatencyMs,
+    error,
+  });
+}
+
+function sanitizeHistory(value: unknown): ChatMessage[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter(
+      (message): message is ChatMessage =>
+        isRecord(message) &&
+        (message.role === "user" || message.role === "assistant") &&
+        typeof message.content === "string" &&
+        Boolean(message.content.trim()),
+    )
+    .slice(-HISTORY_LIMIT)
+    .map((message) => ({
+      role: message.role,
+      content: message.content.trim().slice(0, MAX_MESSAGE_CHARS),
+    }));
+}
+
+function enqueueEvent(
+  controller: ReadableStreamDefaultController<Uint8Array>,
+  encoder: TextEncoder,
+  event: GuideStreamEvent,
+) {
+  controller.enqueue(
+    encoder.encode(`${JSON.stringify(event)}\n`),
+  );
+}
+
+function jsonError(message: string, errorType: string, status: number) {
+  return Response.json(
+    { error: message, errorType },
+    { status },
+  );
+}
+
+function safeError(error: unknown) {
+  if (!(error instanceof Error)) return { name: "UnknownError" };
+  const code =
+    "code" in error && typeof error.code === "string"
+      ? error.code
+      : undefined;
+  const status =
+    "status" in error && typeof error.status === "number"
+      ? error.status
+      : undefined;
+  return {
+    name: error.name,
+    message: error.message,
+    code,
+    status,
+  };
+}
+
+function elapsedMs(later: number, earlier: number): number {
+  if (!Number.isFinite(later) || !Number.isFinite(earlier)) return 0;
+  return Math.max(0, Math.round(later - earlier));
+}
+
+function validTurnId(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    value >= 1
+  );
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

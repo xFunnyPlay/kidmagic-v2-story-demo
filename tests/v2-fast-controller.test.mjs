@@ -1,0 +1,193 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  CREATIVE_DIMENSION_ORDER,
+  INITIAL_V2_STATE,
+  normalizeV2State,
+  selectTurnContract,
+} from "../src/lib/fast-controller.ts";
+import {
+  buildV2ModelRequest,
+  buildV2SystemPrompt,
+} from "../src/lib/reply-prompt.ts";
+
+test("normal child content gets grounded creative guidance", () => {
+  const result = selectTurnContract(
+    "我做了一个住在云上的小房子",
+    INITIAL_V2_STATE,
+    1,
+  );
+
+  assert.equal(result.applied, true);
+  assert.equal(result.contract.move, "GUIDE");
+  assert.equal(result.contract.acknowledgement, "NORMAL");
+  assert.equal(result.contract.guidance.enabled, true);
+  assert.equal(result.contract.guidance.dimension, "FUNCTION");
+  assert.equal(result.contract.questionBudget, 1);
+  assert.equal(result.contract.anchor, "我做了一个住在云上的小房子");
+  assert.equal(result.nextState.stuckStreak, 0);
+});
+
+test("early guidance rotates across creative dimensions", () => {
+  let state = INITIAL_V2_STATE;
+  const dimensions = [];
+
+  for (let turnId = 1; turnId <= CREATIVE_DIMENSION_ORDER.length; turnId += 1) {
+    const result = selectTurnContract(`第${turnId}个新想法`, state, turnId);
+    dimensions.push(result.contract.guidance.dimension);
+    state = result.nextState;
+  }
+
+  assert.deepEqual(dimensions, CREATIVE_DIMENSION_ORDER);
+  assert.deepEqual(state.usedDimensions, CREATIVE_DIMENSION_ORDER);
+});
+
+test("correction is respected before new creative guidance", () => {
+  const previous = {
+    ...INITIAL_V2_STATE,
+    lastCompletedTurnId: 1,
+    stuckStreak: 2,
+  };
+  const result = selectTurnContract(
+    "不对，我刚才说错了，应该是圆形",
+    previous,
+    2,
+  );
+
+  assert.equal(result.contract.move, "REVISE");
+  assert.equal(result.contract.guidance.enabled, false);
+  assert.equal(result.contract.questionBudget, 0);
+  assert.equal(result.nextState.stuckStreak, 0);
+});
+
+test("explicit stop closes without another question", () => {
+  const result = selectTurnContract(
+    "我不想继续了",
+    INITIAL_V2_STATE,
+    1,
+  );
+
+  assert.equal(result.contract.move, "CLOSE");
+  assert.equal(result.contract.guidance.enabled, false);
+  assert.equal(result.contract.questionBudget, 0);
+});
+
+test("first stuck turn narrows the thinking range", () => {
+  const result = selectTurnContract("我不知道", INITIAL_V2_STATE, 1);
+
+  assert.equal(result.contract.move, "SUPPORT_NARROW");
+  assert.equal(result.contract.supportLevel, 1);
+  assert.equal(result.contract.guidance.style, "NARROW");
+  assert.equal(result.contract.questionBudget, 1);
+  assert.equal(result.nextState.stuckStreak, 1);
+});
+
+test("second stuck turn allows at most the options support level", () => {
+  const previous = {
+    ...INITIAL_V2_STATE,
+    lastCompletedTurnId: 1,
+    stuckStreak: 1,
+    lastMove: "SUPPORT_NARROW",
+  };
+  const result = selectTurnContract("还是不知道", previous, 2);
+
+  assert.equal(result.contract.move, "SUPPORT_OPTIONS");
+  assert.equal(result.contract.supportLevel, 2);
+  assert.equal(result.contract.guidance.style, "OPTIONS");
+  assert.equal(result.contract.questionBudget, 0);
+  assert.equal(result.nextState.stuckStreak, 2);
+});
+
+test("third stuck turn stops pushing", () => {
+  const previous = {
+    ...INITIAL_V2_STATE,
+    lastCompletedTurnId: 2,
+    stuckStreak: 2,
+    lastMove: "SUPPORT_OPTIONS",
+  };
+  const result = selectTurnContract("我还是不知道", previous, 3);
+
+  assert.equal(result.contract.move, "PAUSE");
+  assert.equal(result.contract.guidance.enabled, false);
+  assert.equal(result.contract.supportLevel, 0);
+  assert.equal(result.contract.questionBudget, 0);
+  assert.equal(result.nextState.stuckStreak, 3);
+});
+
+test("new child content after being stuck resumes guidance and clears streak", () => {
+  const previous = {
+    ...INITIAL_V2_STATE,
+    lastCompletedTurnId: 2,
+    stuckStreak: 2,
+    lastMove: "SUPPORT_OPTIONS",
+  };
+  const result = selectTurnContract(
+    "我想到它可以收集雨水",
+    previous,
+    3,
+  );
+
+  assert.equal(result.contract.move, "GUIDE");
+  assert.equal(result.contract.guidance.enabled, true);
+  assert.equal(result.nextState.stuckStreak, 0);
+});
+
+test("stale or duplicate turn cannot overwrite newer state", () => {
+  const previous = {
+    ...INITIAL_V2_STATE,
+    lastCompletedTurnId: 3,
+    meaningfulTurnCount: 3,
+    lastMove: "GUIDE",
+  };
+  const result = selectTurnContract("一个旧结果", previous, 2);
+
+  assert.equal(result.applied, false);
+  assert.deepEqual(result.nextState, previous);
+  assert.equal(result.contract.reason, "stale_turn_ignored");
+});
+
+test("state normalization ignores invalid values safely", () => {
+  const normalized = normalizeV2State({
+    lastCompletedTurnId: -1,
+    meaningfulTurnCount: "4",
+    stuckStreak: null,
+    usedDimensions: ["FUNCTION", "FUNCTION", "UNKNOWN"],
+    lastDimension: "UNKNOWN",
+    lastMove: "INVALID",
+  });
+
+  assert.equal(normalized.lastCompletedTurnId, 0);
+  assert.equal(normalized.meaningfulTurnCount, 0);
+  assert.equal(normalized.stuckStreak, 0);
+  assert.deepEqual(normalized.usedDimensions, ["FUNCTION"]);
+  assert.equal(normalized.lastDimension, null);
+  assert.equal(normalized.lastMove, null);
+});
+
+test("reply prompt makes respect a boundary around required guidance", () => {
+  const selection = selectTurnContract(
+    "我做了一个会发光的东西",
+    INITIAL_V2_STATE,
+    1,
+  );
+  const prompt = buildV2SystemPrompt(selection.contract);
+
+  assert.match(prompt, /必须追加一个真正推动想象的问题/);
+  assert.match(prompt, /历史 assistant 提出的想法不是儿童事实/);
+  assert.match(prompt, /不能说成已经发生/);
+  assert.match(prompt, /最多一个问号/);
+  assert.match(prompt, /问题不能只是“还有呢”或“然后呢”/);
+  assert.doesNotMatch(prompt, /蓝色|黄色|小狗|森林/);
+});
+
+test("model request is a single non-thinking stream without JSON mode", () => {
+  const request = buildV2ModelRequest("model-name", [
+    { role: "user", content: "测试" },
+  ]);
+
+  assert.equal(request.stream, true);
+  assert.deepEqual(request.thinking, { type: "disabled" });
+  assert.equal("response_format" in request, false);
+  assert.equal(request.max_completion_tokens, 100);
+});

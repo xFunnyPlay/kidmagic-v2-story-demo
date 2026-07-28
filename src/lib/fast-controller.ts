@@ -1,0 +1,313 @@
+import type {
+  CreativeDimension,
+  GuidanceStyle,
+  TurnContract,
+  V2Move,
+  V2State,
+} from "../types/v2";
+
+export const CREATIVE_DIMENSION_ORDER: CreativeDimension[] = [
+  "FUNCTION",
+  "RELATION",
+  "CHANGE",
+  "RULE",
+  "FORM",
+];
+
+export const INITIAL_V2_STATE: V2State = {
+  lastCompletedTurnId: 0,
+  meaningfulTurnCount: 0,
+  stuckStreak: 0,
+  usedDimensions: [],
+  lastDimension: null,
+  lastMove: null,
+};
+
+export type TurnSelection = {
+  contract: TurnContract;
+  nextState: V2State;
+  applied: boolean;
+};
+
+export function selectTurnContract(
+  childText: string,
+  previousState: unknown,
+  turnId: number,
+): TurnSelection {
+  const state = normalizeV2State(previousState);
+  const text = normalizeText(childText);
+  if (!validTurnId(turnId) || turnId <= state.lastCompletedTurnId) {
+    return {
+      applied: false,
+      nextState: state,
+      contract: buildContract({
+        move: state.lastMove ?? "PAUSE",
+        acknowledgement: "NORMAL",
+        anchor: text,
+        reason: "stale_turn_ignored",
+      }),
+    };
+  }
+
+  if (looksLikeStop(text)) {
+    const contract = buildContract({
+      move: "CLOSE",
+      acknowledgement: "STOP",
+      anchor: text,
+      reason: "child_stop_or_finish",
+    });
+    return appliedSelection(state, turnId, contract, {
+      stuckStreak: 0,
+    });
+  }
+
+  if (looksLikeCorrection(text)) {
+    const contract = buildContract({
+      move: "REVISE",
+      acknowledgement: "CORRECTION",
+      anchor: text,
+      reason: "child_correction",
+    });
+    return appliedSelection(state, turnId, contract, {
+      meaningfulTurnCount: state.meaningfulTurnCount + 1,
+      stuckStreak: 0,
+    });
+  }
+
+  if (looksLikeStuck(text)) {
+    const nextStuckStreak = state.stuckStreak + 1;
+    const move: V2Move =
+      nextStuckStreak === 1
+        ? "SUPPORT_NARROW"
+        : nextStuckStreak === 2
+          ? "SUPPORT_OPTIONS"
+          : "PAUSE";
+    const contract = buildContract({
+      move,
+      acknowledgement: "STUCK",
+      anchor: text,
+      reason:
+        nextStuckStreak === 1
+          ? "first_stuck_narrow"
+          : nextStuckStreak === 2
+            ? "second_stuck_options"
+            : "third_stuck_pause",
+    });
+    return appliedSelection(state, turnId, contract, {
+      stuckStreak: nextStuckStreak,
+    });
+  }
+
+  const dimension = chooseNextDimension(state);
+  const contract = buildContract({
+    move: "GUIDE",
+    acknowledgement: "NORMAL",
+    dimension,
+    anchor: text,
+    reason: "grounded_creative_guidance",
+  });
+  return appliedSelection(state, turnId, contract, {
+    meaningfulTurnCount: state.meaningfulTurnCount + 1,
+    stuckStreak: 0,
+    usedDimensions: dedupeDimensions([...state.usedDimensions, dimension]),
+    lastDimension: dimension,
+  });
+}
+
+export function normalizeV2State(value: unknown): V2State {
+  if (!isRecord(value)) return structuredClone(INITIAL_V2_STATE);
+  const usedDimensions = Array.isArray(value.usedDimensions)
+    ? dedupeDimensions(value.usedDimensions.filter(isCreativeDimension))
+    : [];
+  return {
+    lastCompletedTurnId: nonNegativeInteger(value.lastCompletedTurnId),
+    meaningfulTurnCount: nonNegativeInteger(value.meaningfulTurnCount),
+    stuckStreak: nonNegativeInteger(value.stuckStreak),
+    usedDimensions,
+    lastDimension: isCreativeDimension(value.lastDimension)
+      ? value.lastDimension
+      : null,
+    lastMove: isV2Move(value.lastMove) ? value.lastMove : null,
+  };
+}
+
+export function fallbackReplyForContract(contract: TurnContract): string {
+  switch (contract.move) {
+    case "CLOSE":
+      return "好，我们先讲到这里。";
+    case "REVISE":
+      return "好，我按你刚刚的新说法来理解。";
+    case "SUPPORT_NARROW":
+      return "没关系，我们先从外形或本领里选一个方向想想？";
+    case "SUPPORT_OPTIONS":
+      return "可以先试两个临时想法，也可以都不要，再想自己的。";
+    case "PAUSE":
+      return "没关系，这个地方可以先不决定。";
+    case "GUIDE":
+    default:
+      return "我听到你的想法了。你希望它接下来带来什么新变化？";
+  }
+}
+
+function appliedSelection(
+  state: V2State,
+  turnId: number,
+  contract: TurnContract,
+  updates: Partial<V2State>,
+): TurnSelection {
+  return {
+    applied: true,
+    contract,
+    nextState: {
+      ...state,
+      ...updates,
+      lastCompletedTurnId: turnId,
+      lastMove: contract.move,
+    },
+  };
+}
+
+function buildContract(input: {
+  move: V2Move;
+  acknowledgement: TurnContract["acknowledgement"];
+  anchor: string;
+  reason: string;
+  dimension?: CreativeDimension;
+}): TurnContract {
+  const dimension = input.dimension ?? null;
+  const style = styleForMove(input.move, dimension);
+  const guidanceEnabled =
+    input.move === "GUIDE" ||
+    input.move === "SUPPORT_NARROW" ||
+    input.move === "SUPPORT_OPTIONS";
+  const questionBudget: 0 | 1 =
+    input.move === "GUIDE" || input.move === "SUPPORT_NARROW" ? 1 : 0;
+  const supportLevel: 0 | 1 | 2 =
+    input.move === "SUPPORT_NARROW"
+      ? 1
+      : input.move === "SUPPORT_OPTIONS"
+        ? 2
+        : 0;
+  return {
+    move: input.move,
+    acknowledgement: input.acknowledgement,
+    guidance: {
+      enabled: guidanceEnabled,
+      dimension,
+      style,
+    },
+    questionBudget,
+    supportLevel,
+    anchor: input.anchor,
+    reason: input.reason,
+  };
+}
+
+function styleForMove(
+  move: V2Move,
+  dimension: CreativeDimension | null,
+): GuidanceStyle | null {
+  if (move === "SUPPORT_NARROW") return "NARROW";
+  if (move === "SUPPORT_OPTIONS") return "OPTIONS";
+  if (move !== "GUIDE") return null;
+  if (dimension === "RELATION") return "RELATION";
+  if (dimension === "CHANGE" || dimension === "RULE") return "WHAT_IF";
+  return "POSSIBILITY";
+}
+
+function chooseNextDimension(state: V2State): CreativeDimension {
+  const unused = CREATIVE_DIMENSION_ORDER.find(
+    (dimension) => !state.usedDimensions.includes(dimension),
+  );
+  if (unused) return unused;
+  return CREATIVE_DIMENSION_ORDER[
+    state.meaningfulTurnCount % CREATIVE_DIMENSION_ORDER.length
+  ];
+}
+
+function looksLikeStop(text: string): boolean {
+  return [
+    "我不想继续",
+    "我不想说",
+    "不聊了",
+    "不玩了",
+    "结束吧",
+    "先到这里",
+    "就这样吧",
+    "我讲完了",
+    "故事讲完了",
+    "没有了",
+  ].some((phrase) => text.includes(phrase));
+}
+
+function looksLikeCorrection(text: string): boolean {
+  return [
+    "不对",
+    "说错了",
+    "我改成",
+    "应该是",
+    "其实是",
+    "不是",
+  ].some((phrase) => text.includes(phrase));
+}
+
+function looksLikeStuck(text: string): boolean {
+  return (
+    /^(我)?(还是|也)?(不知道|想不到|没想法|不会)(了|啊|呀|呢)?[。！!？?]*$/.test(
+      text,
+    ) ||
+    /^我(还是)?不知道(该|要|怎么)/.test(text) ||
+    /^我(还是)?想不到/.test(text)
+  );
+}
+
+function normalizeText(value: unknown): string {
+  return typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
+}
+
+function nonNegativeInteger(value: unknown): number {
+  return typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    value >= 0
+    ? value
+    : 0;
+}
+
+function validTurnId(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    value >= 1
+  );
+}
+
+function isCreativeDimension(value: unknown): value is CreativeDimension {
+  return (
+    typeof value === "string" &&
+    CREATIVE_DIMENSION_ORDER.includes(value as CreativeDimension)
+  );
+}
+
+function isV2Move(value: unknown): value is V2Move {
+  return (
+    typeof value === "string" &&
+    [
+      "GUIDE",
+      "REVISE",
+      "CLOSE",
+      "SUPPORT_NARROW",
+      "SUPPORT_OPTIONS",
+      "PAUSE",
+    ].includes(value)
+  );
+}
+
+function dedupeDimensions(
+  dimensions: CreativeDimension[],
+): CreativeDimension[] {
+  return [...new Set(dimensions)];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
