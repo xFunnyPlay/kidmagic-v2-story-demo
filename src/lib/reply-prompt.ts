@@ -10,6 +10,8 @@ const DIMENSION_INSTRUCTIONS: Record<CreativeDimension, string> = {
   RELATION: "推动儿童已提到的角色、物体或环境之间产生关系或互动。",
   RULE: "围绕已有内容提出一种规则、限制或条件，不要替儿童决定答案。",
   CHANGE: "改变儿童已说出的一个条件，邀请儿童思考会发生什么。",
+  STORY_HOOK:
+    "儿童已经给出人物和简单情节。先在心里找一个尚未展开的故事钩子：独特特征背后的动机、一次行动的过程、前后事件的因果、人物关系的变化、遇到的困难或后续影响。只选最贴近当前故事的一处，不要询问儿童已经明确说过答案的信息。",
 };
 
 export function buildV2SystemPrompt(contract: TurnContract): string {

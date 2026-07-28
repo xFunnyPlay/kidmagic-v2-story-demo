@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 import { INITIAL_V2_STATE } from "../lib/fast-controller";
 import type {
   ChatMessage,
@@ -160,6 +167,13 @@ export default function Home() {
     );
   }
 
+  function handleInputKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      event.currentTarget.form?.requestSubmit();
+    }
+  }
+
   return (
     <main className={styles.main}>
       <section className={styles.chat}>
@@ -255,13 +269,14 @@ export default function Home() {
         </details>
 
         <form className={styles.form} onSubmit={handleSubmit}>
-          <input
+          <textarea
             aria-label="输入作品介绍"
             className={styles.input}
             disabled={isReplying}
             onChange={(event) => setInput(event.target.value)}
+            onKeyDown={handleInputKeyDown}
             placeholder="输入你想说的话"
-            type="text"
+            rows={2}
             value={input}
           />
           <button

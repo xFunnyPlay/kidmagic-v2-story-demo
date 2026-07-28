@@ -10,12 +10,14 @@ export type CreativeDimension =
   | "FUNCTION"
   | "RELATION"
   | "RULE"
-  | "CHANGE";
+  | "CHANGE"
+  | "STORY_HOOK";
 
 export type GuidanceStyle =
   | "POSSIBILITY"
   | "WHAT_IF"
   | "RELATION"
+  | "STORY_HOOK"
   | "NARROW"
   | "OPTIONS";
 

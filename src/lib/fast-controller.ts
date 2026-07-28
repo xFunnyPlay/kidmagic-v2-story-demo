@@ -13,6 +13,10 @@ export const CREATIVE_DIMENSION_ORDER: CreativeDimension[] = [
   "RULE",
   "FORM",
 ];
+const ALL_CREATIVE_DIMENSIONS: CreativeDimension[] = [
+  ...CREATIVE_DIMENSION_ORDER,
+  "STORY_HOOK",
+];
 
 export const INITIAL_V2_STATE: V2State = {
   lastCompletedTurnId: 0,
@@ -63,7 +67,7 @@ export function selectTurnContract(
 
   if (looksLikeCorrection(text)) {
     if (hasSubstantiveCorrection(text)) {
-      const dimension = chooseNextDimension(state);
+      const dimension = chooseNextDimension(state, text);
       const contract = buildContract({
         move: "GUIDE",
         acknowledgement: "CORRECTION",
@@ -117,7 +121,7 @@ export function selectTurnContract(
     });
   }
 
-  const dimension = chooseNextDimension(state);
+  const dimension = chooseNextDimension(state, text);
   const contract = buildContract({
     move: "GUIDE",
     acknowledgement: "NORMAL",
@@ -235,12 +239,17 @@ function styleForMove(
   if (move === "SUPPORT_NARROW") return "NARROW";
   if (move === "SUPPORT_OPTIONS") return "OPTIONS";
   if (move !== "GUIDE") return null;
+  if (dimension === "STORY_HOOK") return "STORY_HOOK";
   if (dimension === "RELATION") return "RELATION";
   if (dimension === "CHANGE" || dimension === "RULE") return "WHAT_IF";
   return "POSSIBILITY";
 }
 
-function chooseNextDimension(state: V2State): CreativeDimension {
+function chooseNextDimension(
+  state: V2State,
+  childText: string,
+): CreativeDimension {
+  if (looksLikeRichNarrative(childText)) return "STORY_HOOK";
   const unused = CREATIVE_DIMENSION_ORDER.find(
     (dimension) => !state.usedDimensions.includes(dimension),
   );
@@ -248,6 +257,38 @@ function chooseNextDimension(state: V2State): CreativeDimension {
   return CREATIVE_DIMENSION_ORDER[
     state.meaningfulTurnCount % CREATIVE_DIMENSION_ORDER.length
   ];
+}
+
+function looksLikeRichNarrative(text: string): boolean {
+  const signals = [
+    "有一天",
+    "然后",
+    "后来",
+    "所以",
+    "因为",
+    "为了",
+    "遇到",
+    "发现",
+    "感觉",
+    "来到",
+    "去了",
+    "成了",
+    "想找",
+    "想要",
+  ];
+  const signalCount = signals.reduce(
+    (count, signal) => count + (text.includes(signal) ? 1 : 0),
+    0,
+  );
+  const clauses = text
+    .split(/[，。！？；,.!?;]/)
+    .map((part) => part.trim())
+    .filter(Boolean).length;
+  return (
+    (text.length >= 42 && clauses >= 3) ||
+    signalCount >= 3 ||
+    (signalCount >= 2 && clauses >= 3)
+  );
 }
 
 function looksLikeStop(text: string): boolean {
@@ -319,7 +360,7 @@ function validTurnId(value: unknown): value is number {
 function isCreativeDimension(value: unknown): value is CreativeDimension {
   return (
     typeof value === "string" &&
-    CREATIVE_DIMENSION_ORDER.includes(value as CreativeDimension)
+    ALL_CREATIVE_DIMENSIONS.includes(value as CreativeDimension)
   );
 }
 

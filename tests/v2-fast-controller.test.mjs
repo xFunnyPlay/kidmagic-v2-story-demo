@@ -43,6 +43,30 @@ test("early guidance rotates across creative dimensions", () => {
   assert.deepEqual(state.usedDimensions, CREATIVE_DIMENSION_ORDER);
 });
 
+test("a multi-event child story selects one unresolved story hook", () => {
+  const result = selectTurnContract(
+    "这个机器人叫小石，他住在山洞里。有一天他遇到一只迷路的小鸟，所以带着小鸟去找家，后来他们成了朋友。",
+    INITIAL_V2_STATE,
+    1,
+  );
+
+  assert.equal(result.contract.move, "GUIDE");
+  assert.equal(result.contract.guidance.dimension, "STORY_HOOK");
+  assert.equal(result.contract.guidance.style, "STORY_HOOK");
+  assert.equal(result.contract.questionBudget, 1);
+});
+
+test("a short description still uses a broad creative dimension", () => {
+  const result = selectTurnContract(
+    "它是圆形的",
+    INITIAL_V2_STATE,
+    1,
+  );
+
+  assert.equal(result.contract.guidance.dimension, "FUNCTION");
+  assert.equal(result.contract.guidance.style, "POSSIBILITY");
+});
+
 test("substantive correction is respected and then continues guidance", () => {
   const previous = {
     ...INITIAL_V2_STATE,
@@ -191,6 +215,21 @@ test("reply prompt makes respect a boundary around required guidance", () => {
   assert.match(prompt, /最多一个问号/);
   assert.match(prompt, /问题不能只是“还有呢”或“然后呢”/);
   assert.doesNotMatch(prompt, /蓝色|黄色|小狗|森林/);
+});
+
+test("story-hook prompt asks for one unanswered causal or motivational gap", () => {
+  const result = selectTurnContract(
+    "小船离开港口后遇到风浪，然后一只海鸟带它找到了小岛，所以它决定在那里休息。",
+    INITIAL_V2_STATE,
+    1,
+  );
+  const prompt = buildV2SystemPrompt(result.contract);
+
+  assert.match(prompt, /尚未展开的故事钩子/);
+  assert.match(prompt, /特征背后的动机/);
+  assert.match(prompt, /行动的过程/);
+  assert.match(prompt, /前后事件的因果/);
+  assert.match(prompt, /不要询问儿童已经明确说过答案的信息/);
 });
 
 test("model request is a single non-thinking stream without JSON mode", () => {

@@ -148,6 +148,8 @@
   background: #fdfcf9;
   font: inherit;
   outline: none;
+  resize: none;
+  line-height: 1.45;
 }
 
 .input:focus {
