@@ -138,6 +138,7 @@ export default function Home() {
       setDebug({
         localControllerMs: 0,
         firstContentMs: null,
+        modelFirstContentMs: null,
         modelLatencyMs: 0,
         totalLatencyMs: 0,
         historyMessageCount: 0,
@@ -255,6 +256,9 @@ export default function Home() {
             <p>reason: {contract?.reason ?? "none"}</p>
             <p>stuckStreak: {v2State.stuckStreak}</p>
             <p>firstContentMs: {debug?.firstContentMs ?? "none"}</p>
+            <p>
+              modelFirstContentMs: {debug?.modelFirstContentMs ?? "none"}
+            </p>
             <p>totalLatencyMs: {debug?.totalLatencyMs ?? "none"}</p>
             <p>modelLatencyMs: {debug?.modelLatencyMs ?? "none"}</p>
             <p>

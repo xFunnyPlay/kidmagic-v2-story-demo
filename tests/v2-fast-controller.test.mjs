@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   CREATIVE_DIMENSION_ORDER,
   INITIAL_V2_STATE,
+  fastAcknowledgementForContract,
   normalizeV2State,
   selectTurnContract,
 } from "../src/lib/fast-controller.ts";
@@ -209,7 +210,7 @@ test("reply prompt makes respect a boundary around required guidance", () => {
   );
   const prompt = buildV2SystemPrompt(selection.contract);
 
-  assert.match(prompt, /必须追加一个真正推动想象的问题/);
+  assert.match(prompt, /必须是一个真正推动表达或想象的问题/);
   assert.match(prompt, /历史 assistant 提出的想法不是儿童事实/);
   assert.match(prompt, /不能说成已经发生/);
   assert.match(prompt, /最多一个问号/);
@@ -225,11 +226,32 @@ test("story-hook prompt asks for one unanswered causal or motivational gap", () 
   );
   const prompt = buildV2SystemPrompt(result.contract);
 
-  assert.match(prompt, /尚未展开的故事钩子/);
+  assert.match(prompt, /故事内部尚未说清的细节/);
   assert.match(prompt, /特征背后的动机/);
-  assert.match(prompt, /行动的过程/);
-  assert.match(prompt, /前后事件的因果/);
+  assert.match(prompt, /怎样完成/);
+  assert.match(prompt, /因果连接/);
+  assert.match(prompt, /按以下优先级/);
+  assert.match(prompt, /优先使用“为什么”或“怎么”/);
+  assert.match(prompt, /禁止使用“如果”“假如”“要是”/);
+  assert.match(prompt, /禁止添加新的地点、能力、道具或活动/);
+  assert.match(prompt, /禁止在存在具体故事空白时泛问接下来发生什么/);
   assert.match(prompt, /不要询问儿童已经明确说过答案的信息/);
+  assert.doesNotMatch(prompt, /需要提出假设时/);
+});
+
+test("fast acknowledgement is local and model prompt requests only continuation", () => {
+  const result = selectTurnContract(
+    "小钟叫滴答，它每天提醒大家回家。有一天它停了，所以大家开始寻找原因。",
+    INITIAL_V2_STATE,
+    1,
+  );
+  const acknowledgement = fastAcknowledgementForContract(result.contract);
+  const prompt = buildV2SystemPrompt(result.contract);
+
+  assert.equal(acknowledgement, "我听懂这个故事了。");
+  assert.match(prompt, /页面已经先向儿童显示/);
+  assert.match(prompt, /只生成紧接在这句话后面的剩余内容/);
+  assert.match(prompt, /不得重复、改写或再次回应这句话/);
 });
 
 test("model request is a single non-thinking stream without JSON mode", () => {

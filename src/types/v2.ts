@@ -65,6 +65,7 @@ export type GuideRequest = {
 export type StreamDebug = {
   localControllerMs: number;
   firstContentMs: number | null;
+  modelFirstContentMs: number | null;
   modelLatencyMs: number;
   totalLatencyMs: number;
   historyMessageCount: number;

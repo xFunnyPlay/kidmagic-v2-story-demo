@@ -1,7 +1,8 @@
 import OpenAI from "openai";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import {
-  fallbackReplyForContract,
+  fallbackContinuationForContract,
+  fastAcknowledgementForContract,
   selectTurnContract,
 } from "../../../lib/fast-controller.ts";
 import {
@@ -145,8 +146,16 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
     selection,
   } = input;
   const modelStartedAt = performance.now();
-  let firstContentMs: number | null = null;
-  let fullReply = "";
+  const fastAcknowledgement = fastAcknowledgementForContract(
+    selection.contract,
+  );
+  enqueueEvent(controller, encoder, {
+    type: "delta",
+    text: fastAcknowledgement,
+  });
+  const firstContentMs = elapsedMs(performance.now(), requestReceivedAt);
+  let modelFirstContentMs: number | null = null;
+  let modelContinuation = "";
   let error: string | null = null;
 
   try {
@@ -155,10 +164,13 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
     for await (const chunk of completion) {
       const content = chunk.choices[0]?.delta?.content;
       if (typeof content !== "string" || !content) continue;
-      if (firstContentMs === null) {
-        firstContentMs = elapsedMs(performance.now(), requestReceivedAt);
+      if (modelFirstContentMs === null) {
+        modelFirstContentMs = elapsedMs(
+          performance.now(),
+          requestReceivedAt,
+        );
       }
-      fullReply += content;
+      modelContinuation += content;
       enqueueEvent(controller, encoder, {
         type: "delta",
         text: content,
@@ -169,12 +181,8 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
     console.error("[guide-v2] upstream request failed", safeError(cause));
   }
 
-  if (!fullReply.trim()) {
-    const fallback = fallbackReplyForContract(selection.contract);
-    if (firstContentMs === null) {
-      firstContentMs = elapsedMs(performance.now(), requestReceivedAt);
-    }
-    fullReply = fallback;
+  if (!modelContinuation.trim()) {
+    const fallback = fallbackContinuationForContract(selection.contract);
     enqueueEvent(controller, encoder, {
       type: "delta",
       text: fallback,
@@ -185,6 +193,7 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
   const debug: StreamDebug = {
     localControllerMs,
     firstContentMs,
+    modelFirstContentMs,
     modelLatencyMs: elapsedMs(performance.now(), modelStartedAt),
     totalLatencyMs: elapsedMs(performance.now(), requestReceivedAt),
     historyMessageCount,
@@ -205,6 +214,7 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
     move: selection.contract.move,
     dimension: selection.contract.guidance.dimension,
     firstContentMs,
+    modelFirstContentMs,
     totalLatencyMs: debug.totalLatencyMs,
     error,
   });

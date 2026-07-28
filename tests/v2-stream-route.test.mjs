@@ -24,7 +24,7 @@ test("guide route makes one model call and streams reply deltas", async () => {
         choices: [
           {
             index: 0,
-            delta: { role: "assistant", content: "我听到这个想法了。" },
+            delta: { role: "assistant", content: "它还能" },
             finish_reason: null,
           },
         ],
@@ -37,7 +37,7 @@ test("guide route makes one model call and streams reply deltas", async () => {
         choices: [
           {
             index: 0,
-            delta: { content: "它还能解决什么新问题？" },
+            delta: { content: "解决什么新问题？" },
             finish_reason: null,
           },
         ],
@@ -93,11 +93,19 @@ test("guide route makes one model call and streams reply deltas", async () => {
       events
         .filter((event) => event.type === "delta")
         .map((event) => event.text),
-      ["我听到这个想法了。", "它还能解决什么新问题？"],
+      ["我听见你的想法了。", "它还能", "解决什么新问题？"],
     );
     assert.equal(events.at(-1).v2State.lastCompletedTurnId, 1);
     assert.equal(typeof events.at(-1).debug.totalLatencyMs, "number");
     assert.equal(typeof events.at(-1).debug.firstContentMs, "number");
+    assert.equal(
+      typeof events.at(-1).debug.modelFirstContentMs,
+      "number",
+    );
+    assert.ok(
+      events.at(-1).debug.firstContentMs <=
+        events.at(-1).debug.modelFirstContentMs,
+    );
 
     assert.equal(requests.length, 1);
     const modelBody = JSON.parse(requests[0].init.body);
@@ -107,6 +115,10 @@ test("guide route makes one model call and streams reply deltas", async () => {
     assert.equal(
       modelBody.messages.at(-1).content,
       "我做了一个会发光的屋子",
+    );
+    assert.match(
+      modelBody.messages[0].content,
+      /只生成紧接在这句话后面的剩余内容/,
     );
   } finally {
     globalThis.fetch = originalFetch;

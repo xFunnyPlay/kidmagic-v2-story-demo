@@ -178,6 +178,52 @@ export function fallbackReplyForContract(contract: TurnContract): string {
   }
 }
 
+export function fastAcknowledgementForContract(
+  contract: TurnContract,
+): string {
+  if (
+    contract.acknowledgement === "CORRECTION" &&
+    contract.guidance.enabled
+  ) {
+    return "好，以你刚说的新设定为准。";
+  }
+  switch (contract.move) {
+    case "CLOSE":
+      return "好。";
+    case "REVISE":
+      return "好，我先按你刚才的修正来理解。";
+    case "SUPPORT_NARROW":
+    case "SUPPORT_OPTIONS":
+    case "PAUSE":
+      return "没关系。";
+    case "GUIDE":
+      return contract.guidance.dimension === "STORY_HOOK"
+        ? "我听懂这个故事了。"
+        : "我听见你的想法了。";
+  }
+}
+
+export function fallbackContinuationForContract(
+  contract: TurnContract,
+): string {
+  switch (contract.move) {
+    case "CLOSE":
+      return "我们先讲到这里。";
+    case "REVISE":
+      return "我会按你接下来的新说法来理解。";
+    case "SUPPORT_NARROW":
+      return "我们先从外形或本领里选一个方向想想？";
+    case "SUPPORT_OPTIONS":
+      return "可以先试两个临时想法，也可以都不要。";
+    case "PAUSE":
+      return "这个地方可以先不决定。";
+    case "GUIDE":
+      return contract.guidance.dimension === "STORY_HOOK"
+        ? "故事里哪个还没说清的原因，你最想先讲讲？"
+        : "它还能带来什么新变化？";
+  }
+}
+
 function appliedSelection(
   state: V2State,
   turnId: number,
