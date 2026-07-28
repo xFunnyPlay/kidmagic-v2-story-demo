@@ -1,4 +1,5 @@
 import type {
+  CreativeDimension,
   DialogueAction,
   DialogueMove,
   FactsNormalization,
@@ -21,6 +22,7 @@ export const DIALOGUE_MOVES: DialogueMove[] = [
   "ACKNOWLEDGE_AND_WAIT",
   "CLARIFY",
   "ELABORATE",
+  "SCAFFOLD",
   "REVISE",
   "REFLECT",
   "CLOSE",
@@ -30,6 +32,14 @@ export const DIALOGUE_MOVES: DialogueMove[] = [
 ];
 
 export const DIALOGUE_ACTIONS: DialogueAction[] = DIALOGUE_MOVES;
+
+export const CREATIVE_DIMENSIONS: CreativeDimension[] = [
+  "FORM",
+  "FUNCTION",
+  "RELATION",
+  "RULE",
+  "CHANGE",
+];
 
 export const EMPTY_MEMORY_UPDATE: MemoryUpdate = {
   factsToAdd: [],
@@ -45,6 +55,9 @@ export const INITIAL_V01_STATE: V01State = {
   lastMove: null,
   consecutiveQuestionTurns: 0,
   creativeCooldownTurnsRemaining: 0,
+  stuckStreak: 0,
+  lastCreativeDimension: null,
+  exploredCreativeDimensions: [],
   lastCompletedTurnId: 0,
   nextFactId: 1,
 };
@@ -127,6 +140,15 @@ export function normalizeV01State(value: unknown): V01State {
     )
       ? value.creativeCooldownTurnsRemaining
       : 0,
+    stuckStreak: validNonNegativeInteger(value.stuckStreak)
+      ? value.stuckStreak
+      : 0,
+    lastCreativeDimension: isCreativeDimension(value.lastCreativeDimension)
+      ? value.lastCreativeDimension
+      : null,
+    exploredCreativeDimensions: normalizeCreativeDimensions(
+      value.exploredCreativeDimensions,
+    ),
     lastCompletedTurnId: validTurnId(value.lastCompletedTurnId)
       ? value.lastCompletedTurnId
       : 0,
@@ -249,9 +271,19 @@ export function buildV01SystemPrompt(state: V01State): string {
 - 第一版不使用 BLEND。每轮只能有一个 primaryGoal 和一个 selectedMove。
 
 【动作集合】
-- COMMUNICATION：ACKNOWLEDGE_AND_WAIT、CLARIFY、ELABORATE、REVISE、REFLECT、CLOSE。
+- COMMUNICATION：ACKNOWLEDGE_AND_WAIT、CLARIFY、ELABORATE、SCAFFOLD、REVISE、REFLECT、CLOSE。
 - CREATIVITY：POSSIBILITY_EXPANSION、WHAT_IF_CHANGE、RELATION_SCENE_EXPANSION。
 - 不得输出集合之外的动作。
+
+【创造性维度】
+- FORM：外形、颜色、形状、材质、大小或身体特点。
+- FUNCTION：能力、用途或解决问题的方式。
+- RELATION：已有角色、物体与环境之间的关系。
+- RULE：作品或故事世界中的规则、限制与条件。
+- CHANGE：改变一个已有条件后产生的影响。
+- 维度是选择发散方向的工具，不是必须逐项填满的检查表。
+- 选择 CREATIVITY 时 creativeDimension 必须为上述一项；选择 COMMUNICATION 时必须为 null。
+- 优先选择与当前锚点相关、尚未探索或值得继续发展的一个维度；每轮只能使用一个维度。
 
 【优先级与时机】
 - 结束或拒绝最高优先；修正其次；需要澄清或表达不清时也优先处理沟通任务。以上场景不得选择 CREATIVITY。
@@ -262,7 +294,17 @@ export function buildV01SystemPrompt(state: V01State): string {
 【turnAnalysis】
 - anchor 必须原样复制儿童当前输入中的具体短语，或原样复制某条 activeFacts.text 的全部或明确子串；不得创造、改写或推测。
 - 找不到可验证锚点时 anchor 必须为 null。
+- isStuck 只在儿童暂时没有想法、明确说不知道或主动求助时为 true。
+- “我不知道你在说什么”应设 needsClarification=true；“不知道，我不想继续”应设 stopOrRefusal=true；不要把所有“不知道”都当成同一种情况。
 - 模型不要输出 questionBudget；它由服务端代码计算。
+
+【儿童卡住时的支持】
+- isStuck=true 时选择 COMMUNICATION / SCAFFOLD，不选择 CREATIVITY。
+- 当前 stuckStreak=0：只缩小思考范围，可提供两个抽象维度供儿童选择，不给具体作品设定。
+- 当前 stuckStreak=1：最多给两个与儿童锚点相关的临时假设，并明确儿童可以都不要或提出自己的想法。
+- 当前 stuckStreak>=2：停止继续推动，选择 ACKNOWLEDGE_AND_WAIT，不再提出问题。
+- 系统在 SCAFFOLD 中提出的维度、假设和选项都不得写入 memoryUpdate。
+- 儿童重新提供有效内容后 isStuck=false，代码会清零 stuckStreak。
 
 【回复与记忆】
 - 先回应儿童当前表达，再决定是否提问。
@@ -283,7 +325,7 @@ export function buildV01SystemPrompt(state: V01State): string {
 当前简化记忆：${JSON.stringify(state)}
 
 输出格式：
-{"turnAnalysis":{"isCorrection":false,"needsClarification":false,"stopOrRefusal":false,"expressionClear":true,"anchor":null},"proposedDecision":{"primaryGoal":"COMMUNICATION","selectedMove":"ACKNOWLEDGE_AND_WAIT","reason":"简短说明选择原因"},"reply":"给儿童的回复","memoryUpdate":{"factsToAdd":[],"factIdsToRemove":[],"eventsToAdd":[]},"shouldFinish":false}`;
+{"turnAnalysis":{"isCorrection":false,"needsClarification":false,"stopOrRefusal":false,"expressionClear":true,"isStuck":false,"anchor":null},"proposedDecision":{"primaryGoal":"COMMUNICATION","selectedMove":"ACKNOWLEDGE_AND_WAIT","creativeDimension":null,"reason":"简短说明选择原因"},"reply":"给儿童的回复","memoryUpdate":{"factsToAdd":[],"factIdsToRemove":[],"eventsToAdd":[]},"shouldFinish":false}`;
 }
 
 function normalizeStrings(value: unknown): string[] {
@@ -302,7 +344,8 @@ function parseTurnAnalysis(value: unknown): TurnAnalysis | null {
     typeof value.isCorrection !== "boolean" ||
     typeof value.needsClarification !== "boolean" ||
     typeof value.stopOrRefusal !== "boolean" ||
-    typeof value.expressionClear !== "boolean"
+    typeof value.expressionClear !== "boolean" ||
+    (value.isStuck !== undefined && typeof value.isStuck !== "boolean")
   ) {
     return null;
   }
@@ -318,6 +361,7 @@ function parseTurnAnalysis(value: unknown): TurnAnalysis | null {
     needsClarification: value.needsClarification,
     stopOrRefusal: value.stopOrRefusal,
     expressionClear: value.expressionClear,
+    isStuck: typeof value.isStuck === "boolean" ? value.isStuck : false,
     anchor,
   };
 }
@@ -330,6 +374,7 @@ function parseProposedDecision(
   if (
     !isValueGoal(value.primaryGoal) ||
     !isDialogueMove(value.selectedMove) ||
+    !validCreativeDimensionValue(value.creativeDimension) ||
     !reason
   ) {
     return null;
@@ -337,6 +382,9 @@ function parseProposedDecision(
   return {
     primaryGoal: value.primaryGoal,
     selectedMove: value.selectedMove,
+    creativeDimension: isCreativeDimension(value.creativeDimension)
+      ? value.creativeDimension
+      : null,
     reason,
   };
 }
@@ -603,6 +651,24 @@ function validNonNegativeInteger(value: unknown): value is number {
     Number.isSafeInteger(value) &&
     typeof value === "number" &&
     value >= 0
+  );
+}
+
+function normalizeCreativeDimensions(value: unknown): CreativeDimension[] {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.filter(isCreativeDimension))];
+}
+
+function validCreativeDimensionValue(value: unknown): boolean {
+  return value === undefined || value === null || isCreativeDimension(value);
+}
+
+export function isCreativeDimension(
+  value: unknown,
+): value is CreativeDimension {
+  return (
+    typeof value === "string" &&
+    CREATIVE_DIMENSIONS.includes(value as CreativeDimension)
   );
 }
 

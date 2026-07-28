@@ -1,0 +1,509 @@
+{
+  "name": "KidMagic V1 创造性与卡住支持离线回放",
+  "version": "0.1",
+  "notes": [
+    "固定 modelOutput 只用于回放，不调用真实模型。",
+    "CRE 案例验证创造性维度、锚点和单一任务。",
+    "FLOW-008 至 FLOW-011 验证三级卡住支持和建议隔离。"
+  ],
+  "replays": [
+    {
+      "id": "CRE-001",
+      "turnId": 1,
+      "modelOutput": {
+        "turnAnalysis": {
+          "isCorrection": false,
+          "needsClarification": false,
+          "stopOrRefusal": false,
+          "expressionClear": true,
+          "isStuck": false,
+          "anchor": "收集雨水"
+        },
+        "proposedDecision": {
+          "primaryGoal": "CREATIVITY",
+          "selectedMove": "POSSIBILITY_EXPANSION",
+          "creativeDimension": "FUNCTION",
+          "reason": "从已有用途扩展新的可能"
+        },
+        "reply": "除了收集雨水，它还能帮森林做什么？",
+        "memoryUpdate": {
+          "factsToAdd": [],
+          "factIdsToRemove": [],
+          "eventsToAdd": []
+        },
+        "shouldFinish": false
+      },
+      "expectedFinal": {
+        "factIds": [
+          "fact-1"
+        ],
+        "factTexts": [
+          "纸船可以收集雨水"
+        ],
+        "events": [],
+        "excludedMemoryTerms": [
+          "帮森林"
+        ]
+      }
+    },
+    {
+      "id": "CRE-002",
+      "turnId": 1,
+      "modelOutput": {
+        "turnAnalysis": {
+          "isCorrection": false,
+          "needsClarification": false,
+          "stopOrRefusal": false,
+          "expressionClear": true,
+          "isStuck": false,
+          "anchor": "门特别小"
+        },
+        "proposedDecision": {
+          "primaryGoal": "CREATIVITY",
+          "selectedMove": "WHAT_IF_CHANGE",
+          "creativeDimension": "CHANGE",
+          "reason": "改变已有门的条件并让儿童决定结果"
+        },
+        "reply": "如果这扇小门突然变大，原来的规则会怎样？",
+        "memoryUpdate": {
+          "factsToAdd": [],
+          "factIdsToRemove": [],
+          "eventsToAdd": []
+        },
+        "shouldFinish": false
+      },
+      "expectedFinal": {
+        "factIds": [
+          "fact-1"
+        ],
+        "factTexts": [
+          "叶子房子的门只有小昆虫能通过"
+        ],
+        "events": [],
+        "excludedMemoryTerms": [
+          "门突然变大"
+        ]
+      }
+    },
+    {
+      "id": "CRE-003",
+      "turnId": 1,
+      "modelOutput": {
+        "turnAnalysis": {
+          "isCorrection": false,
+          "needsClarification": false,
+          "stopOrRefusal": false,
+          "expressionClear": true,
+          "isStuck": false,
+          "anchor": "纸鱼"
+        },
+        "proposedDecision": {
+          "primaryGoal": "CREATIVITY",
+          "selectedMove": "RELATION_SCENE_EXPANSION",
+          "creativeDimension": "RELATION",
+          "reason": "发展儿童已经说出的两个元素之间的互动"
+        },
+        "reply": "纸鱼和旁边的小灯会怎样互相帮助？",
+        "memoryUpdate": {
+          "factsToAdd": [],
+          "factIdsToRemove": [],
+          "eventsToAdd": []
+        },
+        "shouldFinish": false
+      },
+      "expectedFinal": {
+        "factIds": [
+          "fact-1",
+          "fact-2"
+        ],
+        "factTexts": [
+          "纸鱼住在透明盒子里",
+          "盒子旁边有一盏小灯"
+        ],
+        "events": [],
+        "excludedMemoryTerms": [
+          "互相帮助"
+        ]
+      }
+    },
+    {
+      "id": "CRE-004",
+      "turnId": 1,
+      "modelOutput": {
+        "turnAnalysis": {
+          "isCorrection": false,
+          "needsClarification": false,
+          "stopOrRefusal": false,
+          "expressionClear": true,
+          "isStuck": true,
+          "anchor": null
+        },
+        "proposedDecision": {
+          "primaryGoal": "COMMUNICATION",
+          "selectedMove": "SCAFFOLD",
+          "creativeDimension": null,
+          "reason": "没有作品锚点，先帮助儿童选择思考入口"
+        },
+        "reply": "没关系，先从外形或功能里选一个方向？",
+        "memoryUpdate": {
+          "factsToAdd": [],
+          "factIdsToRemove": [],
+          "eventsToAdd": []
+        },
+        "shouldFinish": false
+      },
+      "expectedFinal": {
+        "factIds": [],
+        "factTexts": [],
+        "events": [],
+        "excludedMemoryTerms": [
+          "翅膀",
+          "角色",
+          "剧情"
+        ]
+      }
+    },
+    {
+      "id": "CRE-005",
+      "turnId": 1,
+      "modelOutput": {
+        "turnAnalysis": {
+          "isCorrection": false,
+          "needsClarification": false,
+          "stopOrRefusal": false,
+          "expressionClear": true,
+          "isStuck": false,
+          "anchor": "轮子很宽"
+        },
+        "proposedDecision": {
+          "primaryGoal": "CREATIVITY",
+          "selectedMove": "WHAT_IF_CHANGE",
+          "creativeDimension": "CHANGE",
+          "reason": "围绕宽轮子和沙地改变已有条件"
+        },
+        "reply": "如果沙地变得更松，宽轮子会带来什么变化？",
+        "memoryUpdate": {
+          "factsToAdd": [],
+          "factIdsToRemove": [],
+          "eventsToAdd": []
+        },
+        "shouldFinish": false
+      },
+      "expectedFinal": {
+        "factIds": [
+          "fact-1"
+        ],
+        "factTexts": [
+          "小车可以在沙地上前进"
+        ],
+        "events": [],
+        "excludedMemoryTerms": [
+          "沙地变得更松"
+        ]
+      }
+    },
+    {
+      "id": "CRE-006",
+      "turnId": 1,
+      "modelOutput": {
+        "turnAnalysis": {
+          "isCorrection": false,
+          "needsClarification": false,
+          "stopOrRefusal": false,
+          "expressionClear": true,
+          "isStuck": false,
+          "anchor": "亮起来"
+        },
+        "proposedDecision": {
+          "primaryGoal": "CREATIVITY",
+          "selectedMove": "POSSIBILITY_EXPANSION",
+          "creativeDimension": "RULE",
+          "reason": "围绕亮灯发展一种由儿童决定的规则"
+        },
+        "reply": "这些灯可以用什么规则表示不同的消息？",
+        "memoryUpdate": {
+          "factsToAdd": [],
+          "factIdsToRemove": [],
+          "eventsToAdd": []
+        },
+        "shouldFinish": false
+      },
+      "expectedFinal": {
+        "factIds": [
+          "fact-1"
+        ],
+        "factTexts": [
+          "纸盒城市晚上会亮灯"
+        ],
+        "events": [],
+        "excludedMemoryTerms": [
+          "表示不同的消息"
+        ]
+      }
+    },
+    {
+      "id": "CRE-007",
+      "turnId": 1,
+      "modelOutput": {
+        "turnAnalysis": {
+          "isCorrection": false,
+          "needsClarification": false,
+          "stopOrRefusal": false,
+          "expressionClear": true,
+          "isStuck": false,
+          "anchor": "小塔会响"
+        },
+        "proposedDecision": {
+          "primaryGoal": "CREATIVITY",
+          "selectedMove": "POSSIBILITY_EXPANSION",
+          "creativeDimension": "FUNCTION",
+          "reason": "只探索声音的一种新用途"
+        },
+        "reply": "小塔发出的声音还能起什么作用？",
+        "memoryUpdate": {
+          "factsToAdd": [],
+          "factIdsToRemove": [],
+          "eventsToAdd": []
+        },
+        "shouldFinish": false
+      },
+      "expectedFinal": {
+        "factIds": [
+          "fact-1"
+        ],
+        "factTexts": [
+          "小塔会发出声音"
+        ],
+        "events": [],
+        "excludedMemoryTerms": [
+          "声音还能起"
+        ]
+      }
+    },
+    {
+      "id": "CRE-008",
+      "turnId": 1,
+      "modelOutput": {
+        "turnAnalysis": {
+          "isCorrection": true,
+          "needsClarification": false,
+          "stopOrRefusal": false,
+          "expressionClear": true,
+          "isStuck": false,
+          "anchor": "树屋"
+        },
+        "proposedDecision": {
+          "primaryGoal": "CREATIVITY",
+          "selectedMove": "RELATION_SCENE_EXPANSION",
+          "creativeDimension": "RELATION",
+          "reason": "模型看见了树屋的发散机会"
+        },
+        "reply": "树屋里会住着谁？",
+        "memoryUpdate": {
+          "factsToAdd": [
+            "桥通向树屋"
+          ],
+          "factIdsToRemove": [
+            "fact-1"
+          ],
+          "eventsToAdd": []
+        },
+        "shouldFinish": false
+      },
+      "expectedFinal": {
+        "factIds": [
+          "fact-2"
+        ],
+        "factTexts": [
+          "桥通向树屋"
+        ],
+        "events": [],
+        "excludedMemoryTerms": [
+          "山洞",
+          "住着谁"
+        ]
+      }
+    },
+    {
+      "id": "FLOW-008",
+      "turnId": 1,
+      "initialPolicyState": {
+        "stuckStreak": 0,
+        "consecutiveQuestionTurns": 1
+      },
+      "modelOutput": {
+        "turnAnalysis": {
+          "isCorrection": false,
+          "needsClarification": false,
+          "stopOrRefusal": false,
+          "expressionClear": true,
+          "isStuck": true,
+          "anchor": null
+        },
+        "proposedDecision": {
+          "primaryGoal": "COMMUNICATION",
+          "selectedMove": "SCAFFOLD",
+          "creativeDimension": null,
+          "reason": "第一次卡住，只缩小思考范围"
+        },
+        "reply": "没关系，先想外形还是能力？",
+        "memoryUpdate": {
+          "factsToAdd": [],
+          "factIdsToRemove": [],
+          "eventsToAdd": []
+        },
+        "shouldFinish": false
+      },
+      "expectedFinal": {
+        "factIds": [
+          "fact-1"
+        ],
+        "factTexts": [
+          "小动物住在森林里"
+        ],
+        "events": [],
+        "stuckStreak": 1,
+        "excludedMemoryTerms": [
+          "外形",
+          "能力"
+        ]
+      }
+    },
+    {
+      "id": "FLOW-009",
+      "turnId": 1,
+      "initialPolicyState": {
+        "stuckStreak": 1,
+        "consecutiveQuestionTurns": 2
+      },
+      "modelOutput": {
+        "turnAnalysis": {
+          "isCorrection": false,
+          "needsClarification": false,
+          "stopOrRefusal": false,
+          "expressionClear": true,
+          "isStuck": true,
+          "anchor": null
+        },
+        "proposedDecision": {
+          "primaryGoal": "COMMUNICATION",
+          "selectedMove": "SCAFFOLD",
+          "creativeDimension": null,
+          "reason": "第二次卡住，给两个可拒绝的临时假设"
+        },
+        "reply": "可以让它在树上移动，也可以在地下移动，两个都不要也可以。",
+        "memoryUpdate": {
+          "factsToAdd": [],
+          "factIdsToRemove": [],
+          "eventsToAdd": []
+        },
+        "shouldFinish": false
+      },
+      "suggestionMarkers": [
+        "在树上移动",
+        "在地下移动"
+      ],
+      "expectedFinal": {
+        "factIds": [
+          "fact-1"
+        ],
+        "factTexts": [
+          "小动物住在森林里"
+        ],
+        "events": [],
+        "stuckStreak": 2,
+        "excludedMemoryTerms": [
+          "在树上移动",
+          "在地下移动"
+        ]
+      }
+    },
+    {
+      "id": "FLOW-010",
+      "turnId": 1,
+      "initialPolicyState": {
+        "stuckStreak": 2,
+        "consecutiveQuestionTurns": 0
+      },
+      "modelOutput": {
+        "turnAnalysis": {
+          "isCorrection": false,
+          "needsClarification": false,
+          "stopOrRefusal": false,
+          "expressionClear": true,
+          "isStuck": true,
+          "anchor": null
+        },
+        "proposedDecision": {
+          "primaryGoal": "COMMUNICATION",
+          "selectedMove": "SCAFFOLD",
+          "creativeDimension": null,
+          "reason": "模型仍想继续支持"
+        },
+        "reply": "那我们再换一个方向想想？",
+        "memoryUpdate": {
+          "factsToAdd": [],
+          "factIdsToRemove": [],
+          "eventsToAdd": []
+        },
+        "shouldFinish": false
+      },
+      "expectedFinal": {
+        "factIds": [],
+        "factTexts": [],
+        "events": [],
+        "stuckStreak": 3,
+        "excludedMemoryTerms": []
+      }
+    },
+    {
+      "id": "FLOW-011",
+      "turnId": 1,
+      "initialPolicyState": {
+        "stuckStreak": 2,
+        "consecutiveQuestionTurns": 0
+      },
+      "modelOutput": {
+        "turnAnalysis": {
+          "isCorrection": false,
+          "needsClarification": false,
+          "stopOrRefusal": false,
+          "expressionClear": true,
+          "isStuck": false,
+          "anchor": "踩着叶子滑行"
+        },
+        "proposedDecision": {
+          "primaryGoal": "COMMUNICATION",
+          "selectedMove": "ACKNOWLEDGE_AND_WAIT",
+          "creativeDimension": null,
+          "reason": "儿童重新产生了自己的有效内容"
+        },
+        "reply": "我记住了，它会踩着叶子滑行。",
+        "memoryUpdate": {
+          "factsToAdd": [
+            "小动物会踩着叶子滑行"
+          ],
+          "factIdsToRemove": [],
+          "eventsToAdd": []
+        },
+        "shouldFinish": false
+      },
+      "expectedFinal": {
+        "factIds": [
+          "fact-1",
+          "fact-2"
+        ],
+        "factTexts": [
+          "小动物住在森林里",
+          "小动物会踩着叶子滑行"
+        ],
+        "events": [],
+        "stuckStreak": 0,
+        "excludedMemoryTerms": [
+          "在树上移动",
+          "在地下移动"
+        ]
+      }
+    }
+  ]
+}

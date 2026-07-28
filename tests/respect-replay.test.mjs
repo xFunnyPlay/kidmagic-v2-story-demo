@@ -71,6 +71,7 @@ for (const replay of replayFixture.replays) {
       merged.state,
       resolution.decision,
       resolution.reply,
+      parsed.turnAnalysis,
     );
 
     assertProductExpectations({

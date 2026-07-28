@@ -155,8 +155,11 @@ export async function POST(request: Request) {
           receivedMemoryUpdate: parseResult.receivedMemoryUpdate,
           primaryGoal: fallbackDecision.primaryGoal,
           selectedMove: fallbackDecision.selectedMove,
+          creativeDimension: fallbackDecision.creativeDimension,
           anchor: fallbackDecision.anchor,
           questionBudget: fallbackDecision.questionBudget,
+          supportLevel: fallbackDecision.supportLevel,
+          stuckStreak: previousState.stuckStreak,
           decisionAccepted: fallbackDecision.accepted,
           fallbackReason: fallbackDecision.fallbackReason,
         },
@@ -189,7 +192,12 @@ export async function POST(request: Request) {
       ? Array.from(resolution.reply).slice(0, 40).join("")
       : SAFE_REPLY;
     const state = merged.applied
-      ? updateDialoguePolicyState(merged.state, decision, reply)
+      ? updateDialoguePolicyState(
+          merged.state,
+          decision,
+          reply,
+          parsed.turnAnalysis,
+        )
       : merged.state;
     const action = decision.selectedMove;
     const timing = buildGuideTiming({
@@ -224,8 +232,11 @@ export async function POST(request: Request) {
         receivedMemoryUpdate: parseResult.receivedMemoryUpdate,
         primaryGoal: decision.primaryGoal,
         selectedMove: decision.selectedMove,
+        creativeDimension: decision.creativeDimension,
         anchor: decision.anchor,
         questionBudget: decision.questionBudget,
+        supportLevel: decision.supportLevel,
+        stuckStreak: state.stuckStreak,
         decisionAccepted: decision.accepted,
         fallbackReason: decision.fallbackReason,
       },

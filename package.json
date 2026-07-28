@@ -10,6 +10,7 @@
     "test": "node --test tests/*.test.mjs",
     "test:dual-value": "node --test tests/dual-value-cases.test.mjs tests/dialogue-policy.test.mjs",
     "test:respect": "node --test tests/respect-replay.test.mjs",
+    "test:creativity": "node --test tests/creativity-replay.test.mjs",
     "report:dual-value": "node scripts/report-dual-value-cases.mjs"
   },
   "dependencies": {

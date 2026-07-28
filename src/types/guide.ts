@@ -17,10 +17,20 @@ export type ValueGoal =
   | "COMMUNICATION"
   | "CREATIVITY";
 
+export type CreativeDimension =
+  | "FORM"
+  | "FUNCTION"
+  | "RELATION"
+  | "RULE"
+  | "CHANGE";
+
+export type SupportLevel = 0 | 1 | 2;
+
 export type DialogueMove =
   | "ACKNOWLEDGE_AND_WAIT"
   | "CLARIFY"
   | "ELABORATE"
+  | "SCAFFOLD"
   | "REVISE"
   | "REFLECT"
   | "CLOSE"
@@ -37,21 +47,25 @@ export type TurnAnalysis = {
   needsClarification: boolean;
   stopOrRefusal: boolean;
   expressionClear: boolean;
+  isStuck: boolean;
   anchor: string | null;
 };
 
 export type ProposedDialogueDecision = {
   primaryGoal: ValueGoal;
   selectedMove: DialogueMove;
+  creativeDimension: CreativeDimension | null;
   reason: string;
 };
 
 export type ResolvedDialogueDecision = {
   primaryGoal: ValueGoal;
   selectedMove: DialogueMove;
+  creativeDimension: CreativeDimension | null;
   anchor: string | null;
   reason: string;
   questionBudget: 0 | 1;
+  supportLevel: SupportLevel;
   accepted: boolean;
   fallbackReason: string | null;
 };
@@ -75,6 +89,9 @@ export type V01State = {
   lastMove: DialogueMove | null;
   consecutiveQuestionTurns: number;
   creativeCooldownTurnsRemaining: number;
+  stuckStreak: number;
+  lastCreativeDimension: CreativeDimension | null;
+  exploredCreativeDimensions: CreativeDimension[];
   lastCompletedTurnId: number;
   nextFactId: number;
 };
@@ -110,8 +127,11 @@ export type GuideDebug = {
   receivedMemoryUpdate: MemoryUpdate | null;
   primaryGoal: ValueGoal;
   selectedMove: DialogueMove;
+  creativeDimension: CreativeDimension | null;
   anchor: string | null;
   questionBudget: 0 | 1;
+  supportLevel: SupportLevel;
+  stuckStreak: number;
   decisionAccepted: boolean;
   fallbackReason: string | null;
 };

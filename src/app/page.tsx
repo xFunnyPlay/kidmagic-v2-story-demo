@@ -19,6 +19,9 @@ const INITIAL_STATE: V01State = {
   lastMove: null,
   consecutiveQuestionTurns: 0,
   creativeCooldownTurnsRemaining: 0,
+  stuckStreak: 0,
+  lastCreativeDimension: null,
+  exploredCreativeDimensions: [],
   lastCompletedTurnId: 0,
   nextFactId: 1,
 };
@@ -160,8 +163,11 @@ export default function Home() {
         receivedMemoryUpdate: null,
         primaryGoal: "COMMUNICATION",
         selectedMove: "ACKNOWLEDGE_AND_WAIT",
+        creativeDimension: null,
         anchor: null,
         questionBudget: 0,
+        supportLevel: 0,
+        stuckStreak: v01State.stuckStreak,
         decisionAccepted: false,
         fallbackReason: "request_error",
       });
@@ -253,6 +259,10 @@ export default function Home() {
             <p>lastAction: {v01State.lastAction ?? "none"}</p>
             <p>primaryGoal: {debug?.primaryGoal ?? "none"}</p>
             <p>selectedMove: {debug?.selectedMove ?? "none"}</p>
+            <p>
+              creativeDimension: {debug?.creativeDimension ?? "none"}
+            </p>
+            <p>supportLevel: {debug?.supportLevel ?? "none"}</p>
             <p>anchor: {debug?.anchor ?? "none"}</p>
             <p>questionBudget: {debug?.questionBudget ?? "none"}</p>
             <p>
@@ -268,6 +278,7 @@ export default function Home() {
               creativeCooldownTurnsRemaining:{" "}
               {v01State.creativeCooldownTurnsRemaining}
             </p>
+            <p>stuckStreak: {v01State.stuckStreak}</p>
             <p>activeFacts:</p>
             {v01State.activeFacts.length > 0 ? (
               <ul>

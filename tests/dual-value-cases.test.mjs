@@ -23,7 +23,7 @@ const REQUIRED_CASE_FIELDS = [
 const EXPECTED_CATEGORY_COUNTS = {
   RES: 9,
   CRE: 8,
-  FLOW: 7,
+  FLOW: 11,
 };
 
 function assertNonEmptyText(value, label) {
@@ -36,7 +36,7 @@ function assertNonEmptyText(value, label) {
 
 test("dual-value catalog declares the same number of cases it contains", () => {
   assert.equal(fixture.case_count, cases.length);
-  assert.equal(cases.length, 24);
+  assert.equal(cases.length, 28);
 });
 
 test("every dual-value case has a unique stable ID matching its category", () => {

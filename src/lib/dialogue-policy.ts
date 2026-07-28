@@ -1,4 +1,5 @@
 import type {
+  CreativeDimension,
   DialogueMove,
   MemoryUpdate,
   ProposedDialogueDecision,
@@ -6,6 +7,7 @@ import type {
   TurnAnalysis,
   V01State,
   ValueGoal,
+  SupportLevel,
 } from "../types/guide";
 
 type MoveDefinition = {
@@ -32,6 +34,13 @@ export const MOVE_CATALOG = {
     defaultQuestionBudget: 1,
   },
   ELABORATE: {
+    goal: "COMMUNICATION",
+    isCreative: false,
+    requiresAnchor: false,
+    allowsQuestion: true,
+    defaultQuestionBudget: 1,
+  },
+  SCAFFOLD: {
     goal: "COMMUNICATION",
     isCreative: false,
     requiresAnchor: false,
@@ -104,6 +113,7 @@ const SAFE_REPLIES: Record<
   ACKNOWLEDGE_AND_WAIT: "我听到了，你可以继续讲。",
   CLARIFY: "我还没完全听明白，可以再说清楚一点吗？",
   ELABORATE: "我听到了，请接着讲你刚才的想法。",
+  SCAFFOLD: "没关系，我们可以先把这个问题变小一点。",
   REVISE: "明白了，我会按你刚刚的修改来记。",
   REFLECT: "我记住了你刚才表达的内容。",
   CLOSE: "好，我们先讲到这里。",
@@ -169,6 +179,24 @@ export function resolveDialogueDecision(
       );
       if (!decision.accepted) reply = SAFE_REPLIES.CLARIFY;
     }
+  } else if (input.turnAnalysis.isStuck) {
+    const supportLevel = supportLevelForState(input.currentState);
+    if (supportLevel === 0) {
+      decision = rejectedDecision(
+        "ACKNOWLEDGE_AND_WAIT",
+        null,
+        "儿童已经连续卡住，先停止推动并保留思考空间",
+        "stuck_support_exhausted",
+      );
+      reply = "没关系，这个地方可以以后再想。";
+    } else {
+      decision = resolveScaffoldDecision(
+        proposed,
+        supportLevel,
+        availableQuestionBudget,
+      );
+      if (!decision.accepted) reply = safeScaffoldReply(supportLevel);
+    }
   } else if (proposedDefinition.goal !== proposed.primaryGoal) {
     decision = rejectedDecision(
       "ACKNOWLEDGE_AND_WAIT",
@@ -198,6 +226,14 @@ export function resolveDialogueDecision(
         1,
       );
     }
+  } else if (proposed.creativeDimension != null) {
+    decision = rejectedDecision(
+      "ACKNOWLEDGE_AND_WAIT",
+      null,
+      "沟通动作不能携带创造性维度",
+      "dimension_on_communication_move",
+    );
+    reply = SAFE_REPLIES.ACKNOWLEDGE_AND_WAIT;
   } else if (proposed.selectedMove === "CLOSE") {
     decision = rejectedDecision(
       "ACKNOWLEDGE_AND_WAIT",
@@ -237,12 +273,27 @@ export function updateDialoguePolicyState(
   state: V01State,
   decision: ResolvedDialogueDecision,
   finalReply: string,
+  turnAnalysis?: Pick<TurnAnalysis, "isStuck">,
 ): V01State {
   const hasOneQuestion = countQuestionMarks(finalReply) === 1;
   const creativeCooldownTurnsRemaining =
     decision.primaryGoal === "CREATIVITY"
       ? 1
       : Math.max(0, state.creativeCooldownTurnsRemaining - 1);
+  const acceptedCreativeDimension =
+    decision.accepted && decision.primaryGoal === "CREATIVITY"
+      ? decision.creativeDimension
+      : null;
+  const exploredCreativeDimensions = acceptedCreativeDimension
+    ? dedupeCreativeDimensions([
+        ...state.exploredCreativeDimensions,
+        acceptedCreativeDimension,
+      ])
+    : state.exploredCreativeDimensions;
+  const stuckStreak =
+    turnAnalysis?.isStuck && decision.selectedMove !== "CLOSE"
+      ? state.stuckStreak + 1
+      : 0;
 
   return {
     ...state,
@@ -253,6 +304,10 @@ export function updateDialoguePolicyState(
       ? state.consecutiveQuestionTurns + 1
       : 0,
     creativeCooldownTurnsRemaining,
+    stuckStreak,
+    lastCreativeDimension:
+      acceptedCreativeDimension ?? state.lastCreativeDimension,
+    exploredCreativeDimensions,
   };
 }
 
@@ -290,8 +345,12 @@ function getCreativeBlockReason(
   ) {
     return "creative_blocked_by_priority";
   }
+  if (input.turnAnalysis.isStuck) return "creative_blocked_by_stuck";
   if (!input.turnAnalysis.anchor?.trim()) return "creative_missing_anchor";
   if (!validatedAnchor) return "creative_anchor_unverified";
+  if (!input.proposedDecision.creativeDimension) {
+    return "creative_dimension_missing";
+  }
   if (input.currentState.creativeCooldownTurnsRemaining > 0) {
     return "creative_cooldown";
   }
@@ -302,6 +361,38 @@ function getCreativeBlockReason(
     return "creative_question_streak";
   }
   return null;
+}
+
+function supportLevelForState(state: V01State): SupportLevel {
+  if (state.stuckStreak <= 0) return 1;
+  if (state.stuckStreak === 1) return 2;
+  return 0;
+}
+
+function resolveScaffoldDecision(
+  proposed: ProposedDialogueDecision,
+  supportLevel: Exclude<SupportLevel, 0>,
+  availableQuestionBudget: 0 | 1,
+): ResolvedDialogueDecision {
+  const accepted =
+    proposed.primaryGoal === "COMMUNICATION" &&
+    proposed.selectedMove === "SCAFFOLD" &&
+    proposed.creativeDimension == null;
+  return {
+    primaryGoal: "COMMUNICATION",
+    selectedMove: "SCAFFOLD",
+    creativeDimension: null,
+    anchor: null,
+    reason: accepted
+      ? proposed.reason
+      : supportLevel === 1
+        ? "儿童第一次卡住，先缩小思考范围"
+        : "儿童连续卡住，提供最多两个可拒绝的临时假设",
+    questionBudget: availableQuestionBudget,
+    supportLevel,
+    accepted,
+    fallbackReason: accepted ? null : `scaffold_level_${supportLevel}_forced`,
+  };
 }
 
 function validateAnchor(
@@ -334,9 +425,11 @@ function resolveForcedMove(
   return {
     primaryGoal: "COMMUNICATION",
     selectedMove,
+    creativeDimension: null,
     anchor,
     reason: accepted ? proposed.reason : reason,
     questionBudget: MOVE_CATALOG[selectedMove].defaultQuestionBudget,
+    supportLevel: 0,
     accepted,
     fallbackReason: accepted ? null : fallbackReason,
   };
@@ -350,9 +443,14 @@ function acceptedDecision(
   return {
     primaryGoal: proposed.primaryGoal,
     selectedMove: proposed.selectedMove,
+    creativeDimension:
+      proposed.primaryGoal === "CREATIVITY"
+        ? proposed.creativeDimension
+        : null,
     anchor,
     reason: proposed.reason,
     questionBudget,
+    supportLevel: 0,
     accepted: true,
     fallbackReason: null,
   };
@@ -367,9 +465,11 @@ function rejectedDecision(
   return {
     primaryGoal: MOVE_CATALOG[selectedMove].goal,
     selectedMove,
+    creativeDimension: null,
     anchor,
     reason,
     questionBudget: MOVE_CATALOG[selectedMove].defaultQuestionBudget,
+    supportLevel: 0,
     accepted: false,
     fallbackReason,
   };
@@ -378,10 +478,29 @@ function rejectedDecision(
 function safeReplyForDecision(
   decision: ResolvedDialogueDecision,
 ): string {
+  if (decision.selectedMove === "SCAFFOLD") {
+    return safeScaffoldReply(
+      decision.supportLevel === 2 ? 2 : 1,
+    );
+  }
   if (MOVE_CATALOG[decision.selectedMove].isCreative) {
     return `围绕“${decision.anchor ?? "刚才的想法"}”，你还想让它带来什么新变化？`;
   }
   return SAFE_REPLIES[
     decision.selectedMove as keyof typeof SAFE_REPLIES
   ];
+}
+
+function safeScaffoldReply(
+  supportLevel: Exclude<SupportLevel, 0>,
+): string {
+  return supportLevel === 1
+    ? "没关系，我们可以先从外形或能力里选一个方向。"
+    : "可以先试两个想法，也可以都不要，再想自己的。";
+}
+
+function dedupeCreativeDimensions(
+  dimensions: CreativeDimension[],
+): CreativeDimension[] {
+  return [...new Set(dimensions)];
 }

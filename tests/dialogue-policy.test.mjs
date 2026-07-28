@@ -28,12 +28,14 @@ const CLEAR_ANALYSIS = {
   needsClarification: false,
   stopOrRefusal: false,
   expressionClear: true,
+  isStuck: false,
   anchor: null,
 };
 
 const ACK_DECISION = {
   primaryGoal: "COMMUNICATION",
   selectedMove: "ACKNOWLEDGE_AND_WAIT",
+  creativeDimension: null,
   reason: "儿童正在自然表达",
 };
 
@@ -56,9 +58,24 @@ function creativeInput(overrides = {}) {
     proposedDecision: {
       primaryGoal: "CREATIVITY",
       selectedMove: "POSSIBILITY_EXPANSION",
+      creativeDimension: "FUNCTION",
       reason: "已有清楚锚点，可以打开新可能",
     },
     proposedReply: "围绕已有功能，还能出现什么新变化？",
+    ...overrides,
+  });
+}
+
+function stuckInput(overrides = {}) {
+  return makeInput({
+    turnAnalysis: { ...CLEAR_ANALYSIS, isStuck: true },
+    proposedDecision: {
+      primaryGoal: "COMMUNICATION",
+      selectedMove: "SCAFFOLD",
+      creativeDimension: null,
+      reason: "儿童暂时没有想法，降低思考难度",
+    },
+    proposedReply: "没关系，我们先从外形或能力里选一个方向？",
     ...overrides,
   });
 }
@@ -68,6 +85,7 @@ test("move catalog contains exactly the first-version moves", () => {
     "ACKNOWLEDGE_AND_WAIT",
     "CLARIFY",
     "ELABORATE",
+    "SCAFFOLD",
     "REVISE",
     "REFLECT",
     "CLOSE",
@@ -178,6 +196,20 @@ test("a current-message anchor admits creativity", () => {
   assert.equal(result.decision.primaryGoal, "CREATIVITY");
   assert.equal(result.decision.anchor, "已有功能");
   assert.equal(result.decision.questionBudget, 1);
+  assert.equal(result.decision.creativeDimension, "FUNCTION");
+});
+
+test("creativity without a dimension is rejected", () => {
+  const result = resolveDialogueDecision(creativeInput({
+    proposedDecision: {
+      primaryGoal: "CREATIVITY",
+      selectedMove: "POSSIBILITY_EXPANSION",
+      creativeDimension: null,
+      reason: "缺少维度的创造性请求",
+    },
+  }));
+  assert.equal(result.decision.selectedMove, "ACKNOWLEDGE_AND_WAIT");
+  assert.equal(result.decision.fallbackReason, "creative_dimension_missing");
 });
 
 test("an active-fact substring is also a valid anchor", () => {
@@ -205,6 +237,8 @@ test("a creativity turn sets cooldown to one", () => {
   assert.equal(state.creativeCooldownTurnsRemaining, 1);
   assert.equal(state.lastGoal, "CREATIVITY");
   assert.equal(state.lastMove, "POSSIBILITY_EXPANSION");
+  assert.equal(state.lastCreativeDimension, "FUNCTION");
+  assert.deepEqual(state.exploredCreativeDimensions, ["FUNCTION"]);
 });
 
 test("creative cooldown rejects another creativity decision", () => {
@@ -228,6 +262,110 @@ test("one non-creative turn decrements cooldown", () => {
     "我听到了，你可以继续讲。",
   );
   assert.equal(state.creativeCooldownTurnsRemaining, 0);
+});
+
+test("first stuck turn selects level-one scaffold", () => {
+  const input = stuckInput();
+  const resolution = resolveDialogueDecision(input);
+  assert.equal(resolution.decision.primaryGoal, "COMMUNICATION");
+  assert.equal(resolution.decision.selectedMove, "SCAFFOLD");
+  assert.equal(resolution.decision.supportLevel, 1);
+  assert.equal(resolution.decision.questionBudget, 1);
+
+  const state = updateDialoguePolicyState(
+    INITIAL_V01_STATE,
+    resolution.decision,
+    resolution.reply,
+    input.turnAnalysis,
+  );
+  assert.equal(state.stuckStreak, 1);
+});
+
+test("second consecutive stuck turn selects level-two scaffold", () => {
+  const currentState = {
+    ...INITIAL_V01_STATE,
+    stuckStreak: 1,
+    consecutiveQuestionTurns: 2,
+  };
+  const input = stuckInput({
+    currentState,
+    proposedReply: "可以试着让它飞，也可以让它游泳，两个都不要也可以。",
+  });
+  const resolution = resolveDialogueDecision(input);
+  assert.equal(resolution.decision.selectedMove, "SCAFFOLD");
+  assert.equal(resolution.decision.supportLevel, 2);
+  assert.equal(resolution.decision.questionBudget, 0);
+  assert.equal(countQuestionMarks(resolution.reply), 0);
+
+  const state = updateDialoguePolicyState(
+    currentState,
+    resolution.decision,
+    resolution.reply,
+    input.turnAnalysis,
+  );
+  assert.equal(state.stuckStreak, 2);
+});
+
+test("third consecutive stuck turn stops prompting", () => {
+  const input = stuckInput({
+    currentState: {
+      ...INITIAL_V01_STATE,
+      stuckStreak: 2,
+    },
+  });
+  const resolution = resolveDialogueDecision(input);
+  assert.equal(resolution.decision.selectedMove, "ACKNOWLEDGE_AND_WAIT");
+  assert.equal(resolution.decision.supportLevel, 0);
+  assert.equal(resolution.decision.questionBudget, 0);
+  assert.equal(countQuestionMarks(resolution.reply), 0);
+  assert.equal(resolution.decision.fallbackReason, "stuck_support_exhausted");
+});
+
+test("new child information resets stuck streak", () => {
+  const input = makeInput({
+    currentState: {
+      ...INITIAL_V01_STATE,
+      stuckStreak: 2,
+    },
+  });
+  const resolution = resolveDialogueDecision(input);
+  const state = updateDialoguePolicyState(
+    input.currentState,
+    resolution.decision,
+    resolution.reply,
+    input.turnAnalysis,
+  );
+  assert.equal(state.stuckStreak, 0);
+});
+
+test("correction still outranks a stuck signal", () => {
+  const result = resolveDialogueDecision(stuckInput({
+    turnAnalysis: {
+      ...CLEAR_ANALYSIS,
+      isCorrection: true,
+      isStuck: true,
+    },
+    memoryUpdate: {
+      factsToAdd: ["主体具有新属性"],
+      factIdsToRemove: ["fact-1"],
+      eventsToAdd: [],
+    },
+  }));
+  assert.equal(result.decision.selectedMove, "REVISE");
+  assert.equal(result.decision.supportLevel, 0);
+});
+
+test("scaffold suggestions never enter memory without child adoption", () => {
+  const input = stuckInput();
+  const resolution = resolveDialogueDecision(input);
+  const merged = mergeMemoryUpdate(
+    INITIAL_V01_STATE,
+    EMPTY_UPDATE,
+    resolution.decision.selectedMove,
+    1,
+  );
+  assert.deepEqual(merged.state.activeFacts, []);
+  assert.deepEqual(merged.state.activeEvents, []);
 });
 
 test("two consecutive question turns produce questionBudget zero", () => {
@@ -432,6 +570,15 @@ test("prompt distinguishes useful creativity from meaningless questioning", () =
   assert.match(prompt, /无意义追问/);
   assert.match(prompt, /新功能、新情节、新关系、新规则、新视角或新解决方式/);
   assert.match(prompt, /每轮只能有一个 primaryGoal 和一个 selectedMove/);
+  assert.match(prompt, /FORM/);
+  assert.match(prompt, /FUNCTION/);
+  assert.match(prompt, /RELATION/);
+  assert.match(prompt, /RULE/);
+  assert.match(prompt, /CHANGE/);
+  assert.match(prompt, /不是必须逐项填满的检查表/);
+  assert.match(prompt, /stuckStreak=0/);
+  assert.match(prompt, /最多给两个/);
+  assert.match(prompt, /都不得写入 memoryUpdate/);
 });
 
 function validSchemaForTest() {

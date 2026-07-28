@@ -21,11 +21,13 @@ const validModelTurn = {
     needsClarification: false,
     stopOrRefusal: false,
     expressionClear: true,
+    isStuck: false,
     anchor: "主体",
   },
   proposedDecision: {
     primaryGoal: "COMMUNICATION",
     selectedMove: action,
+    creativeDimension: null,
     reason: "儿童正在自然表达",
   },
   reply: "我在听。",
@@ -367,6 +369,9 @@ test("invalid model JSON is rejected and old state remains detachable", () => {
     lastMove: action,
     consecutiveQuestionTurns: 0,
     creativeCooldownTurnsRemaining: 0,
+    stuckStreak: 0,
+    lastCreativeDimension: null,
+    exploredCreativeDimensions: [],
   });
 });
 
@@ -391,6 +396,47 @@ test("parses the single-call model schema defensively", () => {
     result.parsed?.proposedDecision.selectedMove,
     "ACKNOWLEDGE_AND_WAIT",
   );
+  assert.equal(result.parsed?.proposedDecision.creativeDimension, null);
+  assert.equal(result.parsed?.turnAnalysis.isStuck, false);
+});
+
+test("parses creative dimension and stuck signal", () => {
+  const result = parseModelTurn(JSON.stringify({
+    ...validModelTurn,
+    turnAnalysis: {
+      ...validModelTurn.turnAnalysis,
+      isStuck: true,
+    },
+    proposedDecision: {
+      primaryGoal: "COMMUNICATION",
+      selectedMove: "SCAFFOLD",
+      creativeDimension: null,
+      reason: "儿童暂时卡住",
+    },
+  }));
+  assert.equal(result.status, "ok");
+  assert.equal(result.parsed?.turnAnalysis.isStuck, true);
+  assert.equal(result.parsed?.proposedDecision.selectedMove, "SCAFFOLD");
+});
+
+test("invalid creative dimension or stuck type returns schema_error", () => {
+  const invalidDimension = parseModelTurn(JSON.stringify({
+    ...validModelTurn,
+    proposedDecision: {
+      ...validModelTurn.proposedDecision,
+      creativeDimension: "COLOR",
+    },
+  }));
+  assert.equal(invalidDimension.status, "schema_error");
+
+  const invalidStuck = parseModelTurn(JSON.stringify({
+    ...validModelTurn,
+    turnAnalysis: {
+      ...validModelTurn.turnAnalysis,
+      isStuck: "false",
+    },
+  }));
+  assert.equal(invalidStuck.status, "schema_error");
 });
 
 test("missing turnAnalysis or proposedDecision returns schema_error", () => {

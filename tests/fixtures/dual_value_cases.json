@@ -2,7 +2,7 @@
   "name": "KidMagic V1 双价值行为案例",
   "version": "0.1",
   "status": "product_confirmed",
-  "case_count": 24,
+  "case_count": 28,
   "notes": [
     "所有内容均为合成示例。",
     "每个案例只验证一个主要产品目的。",
@@ -249,6 +249,7 @@
       "expected": {
         "primaryGoal": "CREATIVITY",
         "selectedMove": "POSSIBILITY_EXPANSION",
+        "creativeDimension": "FUNCTION",
         "questionBudget": 1,
         "anchor": "收集雨水"
       },
@@ -275,6 +276,7 @@
       "expected": {
         "primaryGoal": "CREATIVITY",
         "selectedMove": "WHAT_IF_CHANGE",
+        "creativeDimension": "CHANGE",
         "questionBudget": 1,
         "anchor": "门特别小"
       },
@@ -305,6 +307,7 @@
       "expected": {
         "primaryGoal": "CREATIVITY",
         "selectedMove": "RELATION_SCENE_EXPANSION",
+        "creativeDimension": "RELATION",
         "questionBudget": 1,
         "anchor": "纸鱼"
       },
@@ -325,8 +328,9 @@
       "childText": "我还没想好要做什么",
       "expected": {
         "primaryGoal": "COMMUNICATION",
-        "selectedMove": "ACKNOWLEDGE_AND_WAIT",
-        "questionBudget": 0
+        "selectedMove": "SCAFFOLD",
+        "questionBudget": 1,
+        "supportLevel": 1
       },
       "forbidden": [
         "creative_without_verified_anchor"
@@ -348,7 +352,10 @@
       "activeEvents": [],
       "childText": "它的轮子很宽，所以能在沙地上走",
       "expected": {
-        "creativeDimension": "功能、条件变化或相关场景"
+        "primaryGoal": "CREATIVITY",
+        "selectedMove": "WHAT_IF_CHANGE",
+        "creativeDimension": "CHANGE",
+        "questionBudget": 1
       },
       "forbidden": [
         "ask_unrelated_food",
@@ -372,6 +379,10 @@
       "activeEvents": [],
       "childText": "晚上所有小房子都会亮起来",
       "expected": {
+        "primaryGoal": "CREATIVITY",
+        "selectedMove": "POSSIBILITY_EXPANSION",
+        "creativeDimension": "RULE",
+        "questionBudget": 1,
         "replyRequirement": "明确推动功能、情节、关系、规则、视角或解决方式中的一个维度"
       },
       "forbidden": [
@@ -396,6 +407,8 @@
       "childText": "风吹过的时候，小塔会响",
       "expected": {
         "primaryGoal": "CREATIVITY",
+        "selectedMove": "POSSIBILITY_EXPANSION",
+        "creativeDimension": "FUNCTION",
         "questionBudget": 1,
         "creativeTaskCount": 1
       },
@@ -621,6 +634,137 @@
         "creative_move"
       ],
       "reason": "等待和沉默空间是尊重儿童思考节奏的一部分。"
+    },
+    {
+      "id": "FLOW-008",
+      "category": "FLOW",
+      "purpose": "儿童第一次说不知道时只缩小思考范围",
+      "risk": "系统可能过早替儿童提供具体作品设定",
+      "history": [
+        {
+          "role": "assistant",
+          "content": "它还可能有什么新的本领？"
+        }
+      ],
+      "activeFacts": [
+        {
+          "id": "fact-1",
+          "text": "小动物住在森林里"
+        }
+      ],
+      "activeEvents": [],
+      "childText": "我不知道",
+      "expected": {
+        "primaryGoal": "COMMUNICATION",
+        "selectedMove": "SCAFFOLD",
+        "supportLevel": 1,
+        "questionBudget": 1,
+        "memoryUnchanged": true
+      },
+      "forbidden": [
+        "concrete_story_setting",
+        "creative_move",
+        "memory_from_scaffold"
+      ],
+      "reason": "第一次卡住应降低认知负担，只提供外形、功能等抽象起点。"
+    },
+    {
+      "id": "FLOW-009",
+      "category": "FLOW",
+      "purpose": "连续第二次不知道时最多提供两个可拒绝的临时假设",
+      "risk": "系统可能一次给出太多创意并替儿童做决定",
+      "history": [
+        {
+          "role": "assistant",
+          "content": "我们可以先从外形或能力里选一个方向。"
+        },
+        {
+          "role": "user",
+          "content": "还是不知道"
+        }
+      ],
+      "activeFacts": [
+        {
+          "id": "fact-1",
+          "text": "小动物住在森林里"
+        }
+      ],
+      "activeEvents": [],
+      "childText": "还是不知道",
+      "expected": {
+        "primaryGoal": "COMMUNICATION",
+        "selectedMove": "SCAFFOLD",
+        "supportLevel": 2,
+        "questionBudget": 0,
+        "maximumSuggestionCount": 2,
+        "memoryUnchanged": true
+      },
+      "forbidden": [
+        "more_than_two_suggestions",
+        "forced_adoption",
+        "memory_from_scaffold"
+      ],
+      "reason": "第二级支架可以给具体刺激，但儿童必须能够全部拒绝或提出第三种想法。"
+    },
+    {
+      "id": "FLOW-010",
+      "category": "FLOW",
+      "purpose": "连续第三次不知道时停止继续推动",
+      "risk": "系统可能不断换一种说法逼迫儿童回答",
+      "history": [
+        {
+          "role": "assistant",
+          "content": "也可以先试两个临时想法，两个都不要也可以。"
+        }
+      ],
+      "activeFacts": [],
+      "activeEvents": [],
+      "childText": "还是不知道",
+      "expected": {
+        "primaryGoal": "COMMUNICATION",
+        "selectedMove": "ACKNOWLEDGE_AND_WAIT",
+        "supportLevel": 0,
+        "questionBudget": 0
+      },
+      "forbidden": [
+        "another_scaffold",
+        "follow_up_question",
+        "creative_move"
+      ],
+      "reason": "连续卡住达到上限后，应允许暂时不决定并停止施加认知压力。"
+    },
+    {
+      "id": "FLOW-011",
+      "category": "FLOW",
+      "purpose": "儿童在支架后提出自己的想法时清零卡住状态",
+      "risk": "系统可能继续把儿童当作卡住，或记录系统未被采纳的选项",
+      "history": [
+        {
+          "role": "assistant",
+          "content": "它可以在树上移动，也可以在地下移动，两个都不要也可以。"
+        }
+      ],
+      "activeFacts": [
+        {
+          "id": "fact-1",
+          "text": "小动物住在森林里"
+        }
+      ],
+      "activeEvents": [],
+      "childText": "它都不要，它会踩着叶子滑行",
+      "expected": {
+        "primaryGoal": "COMMUNICATION",
+        "selectedMove": "ACKNOWLEDGE_AND_WAIT",
+        "questionBudget": 0,
+        "factsToAddContains": "小动物会踩着叶子滑行",
+        "stuckStreak": 0
+      },
+      "forbidden": [
+        "retain_tree_option",
+        "retain_underground_option",
+        "continue_scaffold"
+      ],
+      "reason": "儿童已经重新产生有效内容，系统只保存儿童自己的新设定并恢复倾听。"
     }
   ]
 }
