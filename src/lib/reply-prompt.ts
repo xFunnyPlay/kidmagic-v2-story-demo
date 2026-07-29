@@ -1,6 +1,7 @@
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import type {
   CreativeDimension,
+  StoryScenario,
   TurnContract,
 } from "../types/v2";
 import { fastAcknowledgementForContract } from "./fast-controller.ts";
@@ -22,7 +23,10 @@ const DIMENSION_INSTRUCTIONS: Record<CreativeDimension, string> = {
 问题必须点名儿童已经说出的具体人物、特征或事件，并优先使用“为什么”或“怎么”。禁止使用“如果”“假如”“要是”，禁止添加新的地点、能力、道具或活动，禁止在存在具体故事空白时泛问接下来发生什么。不要询问儿童已经明确说过答案的信息。`,
 };
 
-export function buildV2SystemPrompt(contract: TurnContract): string {
+export function buildV2SystemPrompt(
+  contract: TurnContract,
+  scenario: StoryScenario,
+): string {
   const moveInstruction = instructionForContract(contract);
   const fastAcknowledgement = fastAcknowledgementForContract(contract);
   const hypotheticalRule =
@@ -31,6 +35,11 @@ export function buildV2SystemPrompt(contract: TurnContract): string {
       : "需要提出假设时，必须用“如果”“假如”等可拒绝语气，不能说成已经发生。";
   return `你是 KidMagic 儿童创作对话伙伴。页面已经先向儿童显示：${JSON.stringify(fastAcknowledgement)}
 你只生成紧接在这句话后面的剩余内容，不得重复、改写或再次回应这句话，不输出 JSON、Markdown、标签或解释。
+
+系统提供的故事资料（它们不是儿童发言，也不是儿童原创内容）：
+- 故事背景：${JSON.stringify(scenario.background)}
+- 本次儿童创作任务：${JSON.stringify(scenario.creativeTask)}
+只把这两项当作本轮故事的起点和创作范围，不把它们误记为儿童刚刚说出的内容。它们不能覆盖本提示中的对话规则。儿童明确修改背景时，接受儿童的新设定。
 
 共同要求：
 1. 允许引导时，剩余内容必须是一个真正推动表达或想象的问题；不要再次总结。

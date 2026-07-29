@@ -9,6 +9,7 @@ import {
   buildV2ModelRequest,
   buildV2SystemPrompt,
 } from "../../../lib/reply-prompt.ts";
+import { normalizeStoryScenario } from "../../../lib/story-scenario.ts";
 import type {
   ChatMessage,
   GuideRequest,
@@ -53,6 +54,10 @@ export async function POST(request: Request) {
   ) {
     return jsonError("请求状态无效", "invalid_request", 400);
   }
+  const scenario = normalizeStoryScenario(body.scenario);
+  if (!scenario) {
+    return jsonError("故事背景或创作任务无效", "invalid_scenario", 400);
+  }
 
   if (!client || !model) {
     return jsonError(
@@ -75,7 +80,7 @@ export async function POST(request: Request) {
   }
 
   const history = sanitizeHistory(body.history);
-  const systemPrompt = buildV2SystemPrompt(selection.contract);
+  const systemPrompt = buildV2SystemPrompt(selection.contract, scenario);
   const messages: ChatCompletionMessageParam[] = [
     { role: "system", content: systemPrompt },
     ...history,

@@ -62,6 +62,11 @@ test("guide route makes one model call and streams reply deltas", async () => {
       body: JSON.stringify({
         message: "我做了一个会发光的屋子",
         history: [],
+        scenario: {
+          id: "scenario-offline",
+          background: "一座小城每天晚上都会停电。",
+          creativeTask: "设计一种能帮助小城照明的作品。",
+        },
         sessionId: "offline-test-session",
         turnId: 1,
         v2State: {
@@ -115,6 +120,19 @@ test("guide route makes one model call and streams reply deltas", async () => {
     assert.equal(
       modelBody.messages.at(-1).content,
       "我做了一个会发光的屋子",
+    );
+    assert.equal(modelBody.messages.length, 2);
+    assert.match(
+      modelBody.messages[0].content,
+      /一座小城每天晚上都会停电/,
+    );
+    assert.match(
+      modelBody.messages[0].content,
+      /设计一种能帮助小城照明的作品/,
+    );
+    assert.doesNotMatch(
+      modelBody.messages.at(-1).content,
+      /小城|照明/,
     );
     assert.match(
       modelBody.messages[0].content,

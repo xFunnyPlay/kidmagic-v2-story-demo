@@ -5,6 +5,12 @@ export type ChatMessage = {
   content: string;
 };
 
+export type StoryScenario = {
+  id: string;
+  background: string;
+  creativeTask: string;
+};
+
 export type CreativeDimension =
   | "FORM"
   | "FUNCTION"
@@ -57,6 +63,7 @@ export type TurnContract = {
 export type GuideRequest = {
   message: string;
   history: ChatMessage[];
+  scenario: StoryScenario;
   sessionId: string;
   turnId: number;
   v2State: V2State;

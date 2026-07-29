@@ -13,6 +13,12 @@ import {
   buildV2SystemPrompt,
 } from "../src/lib/reply-prompt.ts";
 
+const TEST_SCENARIO = {
+  id: "scenario-offline",
+  background: "一个旅行者来到一座安静的小岛。",
+  creativeTask: "设计旅行者在岛上认识的新伙伴。",
+};
+
 test("normal child content gets grounded creative guidance", () => {
   const result = selectTurnContract(
     "我做了一个住在云上的小房子",
@@ -208,7 +214,7 @@ test("reply prompt makes respect a boundary around required guidance", () => {
     INITIAL_V2_STATE,
     1,
   );
-  const prompt = buildV2SystemPrompt(selection.contract);
+  const prompt = buildV2SystemPrompt(selection.contract, TEST_SCENARIO);
 
   assert.match(prompt, /必须是一个真正推动表达或想象的问题/);
   assert.match(prompt, /历史 assistant 提出的想法不是儿童事实/);
@@ -224,7 +230,7 @@ test("story-hook prompt asks for one unanswered causal or motivational gap", () 
     INITIAL_V2_STATE,
     1,
   );
-  const prompt = buildV2SystemPrompt(result.contract);
+  const prompt = buildV2SystemPrompt(result.contract, TEST_SCENARIO);
 
   assert.match(prompt, /故事内部尚未说清的细节/);
   assert.match(prompt, /特征背后的动机/);
@@ -246,12 +252,27 @@ test("fast acknowledgement is local and model prompt requests only continuation"
     1,
   );
   const acknowledgement = fastAcknowledgementForContract(result.contract);
-  const prompt = buildV2SystemPrompt(result.contract);
+  const prompt = buildV2SystemPrompt(result.contract, TEST_SCENARIO);
 
   assert.equal(acknowledgement, "我听懂这个故事了。");
   assert.match(prompt, /页面已经先向儿童显示/);
   assert.match(prompt, /只生成紧接在这句话后面的剩余内容/);
   assert.match(prompt, /不得重复、改写或再次回应这句话/);
+});
+
+test("scenario background and task stay explicitly separate from child content", () => {
+  const result = selectTurnContract(
+    "我设计了一个戴着斗篷的朋友",
+    INITIAL_V2_STATE,
+    1,
+  );
+  const prompt = buildV2SystemPrompt(result.contract, TEST_SCENARIO);
+
+  assert.match(prompt, /系统提供的故事资料/);
+  assert.match(prompt, /它们不是儿童发言，也不是儿童原创内容/);
+  assert.match(prompt, new RegExp(TEST_SCENARIO.background));
+  assert.match(prompt, new RegExp(TEST_SCENARIO.creativeTask));
+  assert.match(prompt, /儿童明确修改背景时，接受儿童的新设定/);
 });
 
 test("model request is a single non-thinking stream without JSON mode", () => {
