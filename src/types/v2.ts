@@ -11,6 +11,76 @@ export type StoryScenario = {
   creativeTask: string;
 };
 
+export type EngagementStatus =
+  | "ENGAGED"
+  | "UNCERTAIN"
+  | "DISENGAGED";
+
+export type EngagementEvidence =
+  | "ANSWERED_CURRENT_HOOK"
+  | "ADDED_NEW_DETAIL"
+  | "ADDED_NEW_EVENT"
+  | "SPONTANEOUS_EXTENSION"
+  | "CORRECTED_STORY"
+  | "ASKED_FOR_HELP"
+  | "CHANGED_DIRECTION"
+  | "STUCK"
+  | "VERY_SHORT_RESPONSE"
+  | "DID_NOT_ANSWER_HOOK"
+  | "UNCLEAR_REFERENCE"
+  | "EXPLICIT_STOP";
+
+export type StoryReadiness =
+  | "NEEDS_COVERAGE"
+  | "READY_TO_EXPAND"
+  | "READY_TO_WRAP";
+
+export type SemanticNextMove =
+  | "ASK_COVERAGE"
+  | "ASK_EXPANSION"
+  | "OFFER_SCAFFOLD"
+  | "WRAP_UP"
+  | "STOP";
+
+export type StoryHookType =
+  | "CHARACTER_IDENTITY"
+  | "FEATURE_REASON"
+  | "EMOTION_CAUSE"
+  | "ACTION_PROCESS"
+  | "CAUSAL_LINK"
+  | "RELATION_CHANGE"
+  | "CHALLENGE"
+  | "SOLUTION";
+
+export type QuestionQuality = {
+  grounded: boolean;
+  newGap: boolean;
+  taskRelevant: boolean;
+  advancesStory: boolean;
+  phaseAppropriate: boolean;
+  notAlreadyAnswered: boolean;
+  notRepeated: boolean;
+};
+
+export type CandidateQuestion = {
+  hookType: StoryHookType;
+  anchor: string;
+  purpose: string;
+  question: string;
+  quality: QuestionQuality;
+};
+
+export type SemanticTurnDecision = {
+  engagement: {
+    status: EngagementStatus;
+    evidence: EngagementEvidence[];
+  };
+  storyReadiness: StoryReadiness;
+  nextMove: SemanticNextMove;
+  candidateQuestion: CandidateQuestion | null;
+  reply: string;
+};
+
 export type CreativeDimension =
   | "FORM"
   | "FUNCTION"
