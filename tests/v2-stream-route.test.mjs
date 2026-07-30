@@ -8,29 +8,19 @@ const SCENARIO = {
 };
 
 function modelDecision(overrides = {}) {
+  const hookSelection = {
+    mode: "NEW_COVERAGE",
+    targetHookId: null,
+    hookType: "FEATURE_REASON",
+    anchor: "会发光的屋子",
+    focus: "屋子发光的原因",
+    question: "这个屋子为什么会发光呀？",
+  };
   return {
-    engagement: {
-      status: "ENGAGED",
-      evidence: ["ADDED_NEW_DETAIL"],
-    },
-    storyReadiness: "NEEDS_COVERAGE",
-    nextMove: "ASK_COVERAGE",
-    candidateQuestion: {
-      hookType: "FEATURE_REASON",
-      anchor: "会发光的屋子",
-      purpose: "补充已有特征的原因",
-      question: "这个屋子为什么会发光呀？",
-      quality: {
-        grounded: true,
-        newGap: true,
-        taskRelevant: true,
-        advancesStory: true,
-        phaseAppropriate: true,
-        notAlreadyAnswered: true,
-        notRepeated: true,
-      },
-    },
-    reply: "这个屋子为什么会发光呀？",
+    previousHookOutcome: "NOT_APPLICABLE",
+    nextMove: "ASK_NEW_HOOK",
+    hookSelection,
+    reply: hookSelection.question,
     ...overrides,
   };
 }
@@ -78,6 +68,13 @@ function guideRequest() {
         lastDimension: null,
         lastMove: null,
       },
+      hookProgress: {
+        phase: "COVERAGE",
+        activeHookId: null,
+        nextHookId: 1,
+        lastUpdatedTurnId: 0,
+        hooks: [],
+      },
     }),
   });
 }
@@ -112,10 +109,12 @@ test("guide route uses one model call and displays only a validated decision", a
         .map((event) => event.text),
       ["我听见你的想法了。", "这个屋子为什么会发光呀？"],
     );
-    assert.equal(events.at(-1).decision.nextMove, "ASK_COVERAGE");
+    assert.equal(events.at(-1).decision.nextMove, "ASK_NEW_HOOK");
     assert.equal(events.at(-1).debug.decisionStatus, "ok");
-    assert.equal(events.at(-1).debug.decisionReason, "quality_gate_passed");
+    assert.equal(events.at(-1).debug.decisionReason, "new_hook_recorded");
     assert.equal(events.at(-1).v2State.lastCompletedTurnId, 1);
+    assert.equal(events.at(-1).hookProgress.activeHookId, "hook-1");
+    assert.equal(events.at(-1).hookProgress.hooks[0].status, "COVERAGE_ASKED");
     assert.ok(
       events.at(-1).debug.firstContentMs <=
         events.at(-1).debug.modelFirstContentMs,
@@ -129,21 +128,108 @@ test("guide route uses one model call and displays only a validated decision", a
     assert.equal(modelBody.messages.at(-1).content, "我做了一个会发光的屋子");
     assert.equal(modelBody.messages.length, 2);
     assert.match(modelBody.messages[0].content, /一座小城每天晚上都会停电/);
-    assert.match(modelBody.messages[0].content, /ASK_COVERAGE/);
-    assert.match(modelBody.messages[0].content, /不要按固定问题数量停止/);
+    assert.match(modelBody.messages[0].content, /ASK_NEW_HOOK/);
+    assert.match(modelBody.messages[0].content, /不得使用固定清单或固定问题数量/);
+    assert.doesNotMatch(modelBody.messages[0].content, /外形或本领/);
   } finally {
     globalThis.fetch = originalFetch;
     restoreTestEnv(originalEnv);
   }
 });
 
-test("an ungrounded model question is rejected and safely falls back", async () => {
+test("a second turn resolves A1 and records a distinct B1", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalEnv = captureEnv();
+  const requests = [];
+  setTestEnv();
+  const nextSelection = {
+    mode: "NEW_COVERAGE",
+    targetHookId: null,
+    hookType: "ACTION_PROCESS",
+    anchor: "小城",
+    focus: "屋子帮助小城的方法",
+    question: "这个屋子会怎样帮助整座小城呀？",
+  };
+  globalThis.fetch = async (url, init) => {
+    requests.push({ url: String(url), init });
+    return openAIResponse(
+      modelDecision({
+        previousHookOutcome: "ANSWERED",
+        hookSelection: nextSelection,
+        reply: nextSelection.question,
+      }),
+    );
+  };
+
+  try {
+    const { POST } = await import(
+      `../src/app/api/guide/route.ts?second-turn-test=${Date.now()}`
+    );
+    const previousHook = {
+      id: "hook-1",
+      hookType: "FEATURE_REASON",
+      anchor: "会发光的屋子",
+      focus: "屋子发光的原因",
+      coverageQuestion: "这个屋子为什么会发光呀？",
+      coverageTurnId: 1,
+      status: "COVERAGE_ASKED",
+      expansionKind: null,
+      expansionQuestion: null,
+      lastUpdatedTurnId: 1,
+    };
+    const request = new Request("http://localhost/api/guide", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: "因为屋顶会收集白天的阳光",
+        history: [
+          { role: "user", content: "我做了一个会发光的屋子" },
+          { role: "assistant", content: "这个屋子为什么会发光呀？" },
+        ],
+        scenario: SCENARIO,
+        sessionId: "offline-test-session",
+        turnId: 2,
+        v2State: {
+          lastCompletedTurnId: 1,
+          meaningfulTurnCount: 1,
+          stuckStreak: 0,
+          usedDimensions: ["FUNCTION"],
+          lastDimension: "FUNCTION",
+          lastMove: "GUIDE",
+        },
+        hookProgress: {
+          phase: "COVERAGE",
+          activeHookId: "hook-1",
+          nextHookId: 2,
+          lastUpdatedTurnId: 1,
+          hooks: [previousHook],
+        },
+      }),
+    });
+    const events = parseEvents(await (await POST(request)).text());
+    const done = events.at(-1);
+
+    assert.equal(requests.length, 1);
+    assert.equal(done.debug.decisionStatus, "ok");
+    assert.equal(done.hookProgress.hooks[0].status, "ANSWERED");
+    assert.equal(done.hookProgress.hooks[1].id, "hook-2");
+    assert.equal(done.hookProgress.activeHookId, "hook-2");
+    const modelBody = JSON.parse(requests[0].init.body);
+    assert.match(modelBody.messages[0].content, /"activeHookId":"hook-1"/);
+    assert.match(modelBody.messages[0].content, /"focus":"屋子发光的原因"/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    restoreTestEnv(originalEnv);
+  }
+});
+
+test("an ungrounded model question is rejected without reviving the old generic fallback", async () => {
   const originalFetch = globalThis.fetch;
   const originalEnv = captureEnv();
   const requests = [];
   setTestEnv();
   const invalid = modelDecision();
-  invalid.candidateQuestion.anchor = "从未出现的魔法钥匙";
+  invalid.hookSelection.anchor = "从未出现的魔法钥匙";
   globalThis.fetch = async (url, init) => {
     requests.push({ url: String(url), init });
     return openAIResponse(invalid);
@@ -166,6 +252,45 @@ test("an ungrounded model question is rejected and safely falls back", async () 
     assert.equal(deltas[0], "我听见你的想法了。");
     assert.equal(deltas.includes(invalid.reply), false);
     assert.equal(deltas.length, 2);
+    assert.match(deltas[1], /先不乱猜/);
+    assert.doesNotMatch(deltas[1], /外形或本领/);
+    assert.equal(events.at(-1).hookProgress.hooks.length, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+    restoreTestEnv(originalEnv);
+  }
+});
+
+test("an incomplete model decision preserves hook progress and pauses safely", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalEnv = captureEnv();
+  const requests = [];
+  setTestEnv();
+  globalThis.fetch = async (url, init) => {
+    requests.push({ url: String(url), init });
+    return openAIResponse({
+      reply: "这个输出缺少必要的决策字段。",
+    });
+  };
+
+  try {
+    const { POST } = await import(
+      `../src/app/api/guide/route.ts?schema-failure-test=${Date.now()}`
+    );
+    const events = parseEvents(await (await POST(guideRequest())).text());
+    const done = events.at(-1);
+    const deltas = events
+      .filter((event) => event.type === "delta")
+      .map((event) => event.text);
+
+    assert.equal(requests.length, 1);
+    assert.equal(done.decision, null);
+    assert.equal(done.debug.decisionStatus, "schema_error");
+    assert.equal(done.hookProgress.phase, "COVERAGE");
+    assert.equal(done.hookProgress.activeHookId, null);
+    assert.deepEqual(done.hookProgress.hooks, []);
+    assert.equal(deltas.includes("这个输出缺少必要的决策字段。"), false);
+    assert.match(deltas.at(-1), /先不乱猜/);
   } finally {
     globalThis.fetch = originalFetch;
     restoreTestEnv(originalEnv);

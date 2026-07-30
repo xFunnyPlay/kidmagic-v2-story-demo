@@ -212,6 +212,7 @@ export type GuideRequest = {
   sessionId: string;
   turnId: number;
   v2State: V2State;
+  hookProgress: HookProgressState;
 };
 
 export type StreamDebug = {
@@ -246,7 +247,8 @@ export type GuideStreamEvent =
       type: "done";
       turnId: number;
       v2State: V2State;
+      hookProgress: HookProgressState;
       contract: TurnContract;
-      decision: SemanticTurnDecision | null;
+      decision: HookAwareTurnDecision | null;
       debug: StreamDebug;
     };

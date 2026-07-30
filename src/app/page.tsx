@@ -8,6 +8,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import { INITIAL_V2_STATE } from "../lib/fast-controller";
+import { INITIAL_HOOK_PROGRESS_STATE } from "../lib/hook-progress";
 import {
   MAX_SCENARIO_BACKGROUND_CHARS,
   MAX_SCENARIO_TASK_CHARS,
@@ -16,7 +17,8 @@ import type {
   ChatMessage,
   GuideRequest,
   GuideStreamEvent,
-  SemanticTurnDecision,
+  HookAwareTurnDecision,
+  HookProgressState,
   StoryScenario,
   StreamDebug,
   TurnContract,
@@ -49,8 +51,13 @@ export default function Home() {
   const [sessionId, setSessionId] = useState("");
   const [turnId, setTurnId] = useState(0);
   const [v2State, setV2State] = useState<V2State>(INITIAL_V2_STATE);
+  const [hookProgress, setHookProgress] = useState<HookProgressState>(
+    INITIAL_HOOK_PROGRESS_STATE,
+  );
   const [contract, setContract] = useState<TurnContract | null>(null);
-  const [decision, setDecision] = useState<SemanticTurnDecision | null>(null);
+  const [decision, setDecision] = useState<HookAwareTurnDecision | null>(
+    null,
+  );
   const [debug, setDebug] = useState<StreamDebug | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -66,6 +73,7 @@ export default function Home() {
     setSessionId(globalThis.crypto.randomUUID());
     setTurnId(0);
     setV2State(INITIAL_V2_STATE);
+    setHookProgress(INITIAL_HOOK_PROGRESS_STATE);
     setContract(null);
     setDecision(null);
     setDebug(null);
@@ -88,6 +96,7 @@ export default function Home() {
     setSessionId(globalThis.crypto.randomUUID());
     setTurnId(0);
     setV2State(INITIAL_V2_STATE);
+    setHookProgress(INITIAL_HOOK_PROGRESS_STATE);
     setContract(null);
     setDecision(null);
     setDebug(null);
@@ -118,6 +127,7 @@ export default function Home() {
       sessionId: activeSessionId,
       turnId: nextTurnId,
       v2State,
+      hookProgress,
     };
 
     if (!sessionId) setSessionId(activeSessionId);
@@ -163,6 +173,7 @@ export default function Home() {
             receivedDone = true;
             setTurnId(streamEvent.turnId);
             setV2State(streamEvent.v2State);
+            setHookProgress(streamEvent.hookProgress);
             setContract(streamEvent.contract);
             setDecision(streamEvent.decision);
             setDebug(streamEvent.debug);
@@ -347,15 +358,30 @@ export default function Home() {
                 <p>questionBudget: {contract?.questionBudget ?? "none"}</p>
                 <p>supportLevel: {contract?.supportLevel ?? "none"}</p>
                 <p>reason: {contract?.reason ?? "none"}</p>
-                <p>engagement: {decision?.engagement.status ?? "none"}</p>
-                <p>storyReadiness: {decision?.storyReadiness ?? "none"}</p>
+                <p>hookPhase: {hookProgress.phase}</p>
+                <p>activeHookId: {hookProgress.activeHookId ?? "none"}</p>
+                <p>
+                  previousHookOutcome:{" "}
+                  {decision?.previousHookOutcome ?? "none"}
+                </p>
                 <p>nextMove: {decision?.nextMove ?? "none"}</p>
                 <p>
-                  hookType: {decision?.candidateQuestion?.hookType ?? "none"}
+                  hookMode: {decision?.hookSelection?.mode ?? "none"}
                 </p>
                 <p>
-                  hookAnchor: {decision?.candidateQuestion?.anchor ?? "none"}
+                  hookType: {decision?.hookSelection?.hookType ?? "none"}
                 </p>
+                <p>
+                  hookFocus: {decision?.hookSelection?.focus ?? "none"}
+                </p>
+                <p>hookProgress:</p>
+                <ul>
+                  {hookProgress.hooks.map((hook) => (
+                    <li key={hook.id}>
+                      {hook.id}: {hook.focus} [{hook.status}]
+                    </li>
+                  ))}
+                </ul>
                 <p>stuckStreak: {v2State.stuckStreak}</p>
                 <p>firstContentMs: {debug?.firstContentMs ?? "none"}</p>
                 <p>
