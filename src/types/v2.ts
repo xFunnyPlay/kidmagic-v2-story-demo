@@ -52,6 +52,50 @@ export type StoryHookType =
   | "CHALLENGE"
   | "SOLUTION";
 
+export type HookGuidancePhase =
+  | "COVERAGE"
+  | "EXPANSION"
+  | "WRAP";
+
+export type HookProgressStatus =
+  | "COVERAGE_ASKED"
+  | "ANSWERED"
+  | "UNCERTAIN"
+  | "EXPANSION_ASKED"
+  | "COMPLETE"
+  | "CLOSED";
+
+export type HookExpansionKind =
+  | "SCAFFOLD"
+  | "CREATIVE";
+
+export type StoryHookProgress = {
+  id: string;
+  hookType: StoryHookType;
+  anchor: string;
+  focus: string;
+  coverageQuestion: string;
+  coverageTurnId: number;
+  status: HookProgressStatus;
+  expansionKind: HookExpansionKind | null;
+  expansionQuestion: string | null;
+  lastUpdatedTurnId: number;
+};
+
+export type HookProgressState = {
+  phase: HookGuidancePhase;
+  activeHookId: string | null;
+  nextHookId: number;
+  lastUpdatedTurnId: number;
+  hooks: StoryHookProgress[];
+};
+
+export type HookResponseOutcome =
+  | "ANSWERED"
+  | "UNCERTAIN"
+  | "REJECTED"
+  | "STOP";
+
 export type QuestionQuality = {
   grounded: boolean;
   newGap: boolean;
