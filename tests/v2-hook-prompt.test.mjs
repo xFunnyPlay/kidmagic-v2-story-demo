@@ -105,13 +105,6 @@ test("每轮只能问一个问题且禁止抽象类别菜单", () => {
   assert.doesNotMatch(result, /外形或本领/);
 });
 
-test("Prompt 优先故事内部细节并禁止追问儿童还有什么没说", () => {
-  const result = prompt();
-  assert.match(result, /特别特征为什么存在/);
-  assert.match(result, /不要优先问抽象的“真实身份是谁”/);
-  assert.match(result, /永远不要问“还有什么是你已经想好但没有说出来的”/);
-});
-
 test("AI 提议在儿童采纳前不会成为儿童事实", () => {
   const result = prompt();
   assert.match(result, /儿童没有明确采纳前，不得把它写成儿童事实/);

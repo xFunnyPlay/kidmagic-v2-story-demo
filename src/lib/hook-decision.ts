@@ -361,6 +361,7 @@ function anchorIsGrounded(
   anchor: string,
   context: HookDecisionContext,
 ): boolean {
+  const normalizedAnchor = normalizeComparable(anchor);
   const sources = [
     context.scenario.background,
     context.scenario.creativeTask,
@@ -369,56 +370,9 @@ function anchorIsGrounded(
       .filter((message) => message.role === "user")
       .map((message) => message.content),
   ];
-  return sources.some((source) => anchorMatchesSource(anchor, source));
-}
-
-function anchorMatchesSource(anchor: string, source: string): boolean {
-  const normalizedAnchor = normalizeGroundingText(anchor);
-  const normalizedSource = normalizeGroundingText(source);
-  if (!normalizedAnchor || !normalizedSource) return false;
-  if (normalizedSource.includes(normalizedAnchor)) {
-    return true;
-  }
-  if (normalizedAnchor.length < 4) return false;
-
-  const sourceCharacters = new Set([...normalizedSource]);
-  const matchingCharacters = [...normalizedAnchor].filter(
-    (character) => sourceCharacters.has(character),
-  ).length;
-  const unmatchedCharacters =
-    normalizedAnchor.length - matchingCharacters;
-  const characterCoverage =
-    matchingCharacters / normalizedAnchor.length;
-  const anchorPairs = characterPairs(normalizedAnchor);
-  const sourcePairs = new Set(characterPairs(normalizedSource));
-  const matchingPairs = anchorPairs.filter(
-    (pair) => sourcePairs.has(pair),
-  ).length;
-  const pairCoverage =
-    anchorPairs.length > 0 ? matchingPairs / anchorPairs.length : 0;
-
-  return (
-    unmatchedCharacters <= 1 &&
-    characterCoverage >= 0.85 &&
-    pairCoverage >= 0.4 &&
-    matchingPairs >= 2
+  return sources.some((source) =>
+    normalizeComparable(source).includes(normalizedAnchor)
   );
-}
-
-function normalizeGroundingText(value: string): string {
-  return value
-    .normalize("NFKC")
-    .toLocaleLowerCase()
-    .replace(/(这个|那个|一个|一种|然后|后来|已经|就是|他们|她们|它们)/g, "")
-    .replace(/[的了着过和与在是有也就又把被]/g, "")
-    .replace(/[^\p{L}\p{N}]/gu, "");
-}
-
-function characterPairs(value: string): string[] {
-  const characters = [...value];
-  return characters
-    .slice(0, -1)
-    .map((character, index) => character + characters[index + 1]);
 }
 
 function questionWasAlreadyAsked(

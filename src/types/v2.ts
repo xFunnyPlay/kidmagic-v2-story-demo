@@ -212,7 +212,6 @@ export type GuideRequest = {
   sessionId: string;
   turnId: number;
   v2State: V2State;
-  hookProgress: HookProgressState;
 };
 
 export type StreamDebug = {
@@ -230,8 +229,6 @@ export type StreamDebug = {
     | "quality_rejected"
     | "upstream_error";
   decisionReason: string | null;
-  proposedAnchor: string | null;
-  proposedFocus: string | null;
   error: string | null;
 };
 
@@ -249,8 +246,7 @@ export type GuideStreamEvent =
       type: "done";
       turnId: number;
       v2State: V2State;
-      hookProgress: HookProgressState;
       contract: TurnContract;
-      decision: HookAwareTurnDecision | null;
+      decision: SemanticTurnDecision | null;
       debug: StreamDebug;
     };

@@ -1,29 +1,24 @@
 import OpenAI from "openai";
+import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import {
+  fallbackContinuationForContract,
   fastAcknowledgementForContract,
   selectTurnContract,
 } from "../../../lib/fast-controller.ts";
 import {
-  applyHookAwareDecision,
-} from "../../../lib/hook-decision-transition.ts";
-import {
-  assessHookAwareDecision,
-  parseHookAwareTurnDecision,
-} from "../../../lib/hook-decision.ts";
-import {
-  normalizeHookProgressState,
-} from "../../../lib/hook-progress.ts";
-import {
-  buildHookAwareModelRequest,
-  buildHookAwareSystemPrompt,
-} from "../../../lib/hook-prompt.ts";
+  buildV2ModelRequest,
+  buildV2SystemPrompt,
+} from "../../../lib/reply-prompt.ts";
 import { normalizeStoryScenario } from "../../../lib/story-scenario.ts";
+import {
+  assessDecisionForContext,
+  parseSemanticTurnDecision,
+} from "../../../lib/turn-decision.ts";
 import type {
   ChatMessage,
   GuideRequest,
   GuideStreamEvent,
-  HookAwareTurnDecision,
-  HookProgressState,
+  SemanticTurnDecision,
   StreamDebug,
 } from "../../../types/v2";
 
@@ -79,10 +74,6 @@ export async function POST(request: Request) {
 
   const childText = body.message.trim();
   const turnId = body.turnId;
-  const hookProgress = normalizeHookProgressState(body.hookProgress);
-  if (turnId <= hookProgress.lastUpdatedTurnId) {
-    return jsonError("较旧或重复轮次已忽略", "stale_turn", 409);
-  }
   const controllerStartedAt = performance.now();
   const selection = selectTurnContract(childText, body.v2State, turnId);
   const localControllerMs = elapsedMs(
@@ -94,22 +85,13 @@ export async function POST(request: Request) {
   }
 
   const history = sanitizeHistory(body.history);
-  const fastAcknowledgement = fastAcknowledgementForContract(
-    selection.contract,
-  );
-  const systemPrompt = buildHookAwareSystemPrompt({
-    scenario,
-    hookProgress,
-    fastAcknowledgement,
-    explicitStop: selection.contract.move === "CLOSE",
-  });
-  const modelRequest = buildHookAwareModelRequest({
-    model,
-    systemPrompt,
-    history,
-    childText,
-  });
-  const requestInputChars = modelRequest.messages.reduce(
+  const systemPrompt = buildV2SystemPrompt(selection.contract, scenario);
+  const messages: ChatCompletionMessageParam[] = [
+    { role: "system", content: systemPrompt },
+    ...history,
+    { role: "user", content: childText },
+  ];
+  const requestInputChars = messages.reduce(
     (total, message) =>
       total +
       (typeof message.content === "string" ? message.content.length : 0),
@@ -134,12 +116,10 @@ export async function POST(request: Request) {
         localControllerMs,
         historyMessageCount: history.length,
         requestInputChars,
-        modelRequest,
+        messages,
         scenario,
         turnId,
         selection,
-        hookProgress,
-        fastAcknowledgement,
       });
     },
   });
@@ -163,12 +143,10 @@ type StreamModelInput = {
   localControllerMs: number;
   historyMessageCount: number;
   requestInputChars: number;
-  modelRequest: ReturnType<typeof buildHookAwareModelRequest>;
+  messages: ChatCompletionMessageParam[];
   scenario: NonNullable<ReturnType<typeof normalizeStoryScenario>>;
   turnId: number;
   selection: ReturnType<typeof selectTurnContract>;
-  hookProgress: HookProgressState;
-  fastAcknowledgement: string;
 };
 
 async function streamModelReply(input: StreamModelInput): Promise<void> {
@@ -181,14 +159,15 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
     localControllerMs,
     historyMessageCount,
     requestInputChars,
-    modelRequest,
+    messages,
     scenario,
     turnId,
     selection,
-    hookProgress,
-    fastAcknowledgement,
   } = input;
   const modelStartedAt = performance.now();
+  const fastAcknowledgement = fastAcknowledgementForContract(
+    selection.contract,
+  );
   enqueueEvent(controller, encoder, {
     type: "delta",
     text: fastAcknowledgement,
@@ -196,15 +175,13 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
   const firstContentMs = elapsedMs(performance.now(), requestReceivedAt);
   let modelFirstContentMs: number | null = null;
   let modelContinuation = "";
-  let decision: HookAwareTurnDecision | null = null;
-  let nextHookProgress = hookProgress;
+  let decision: SemanticTurnDecision | null = null;
   let decisionStatus: StreamDebug["decisionStatus"] = "upstream_error";
   let decisionReason: string | null = null;
-  let proposedAnchor: string | null = null;
-  let proposedFocus: string | null = null;
   let error: string | null = null;
 
   try {
+    const modelRequest = buildV2ModelRequest(model as string, messages);
     const completion = await client!.chat.completions.create(modelRequest);
     const content = completion.choices[0]?.message?.content;
     if (typeof content === "string" && content.trim()) {
@@ -212,38 +189,19 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
         performance.now(),
         requestReceivedAt,
       );
-      const parsed = parseHookAwareTurnDecision(content);
+      const parsed = parseSemanticTurnDecision(content);
       if (parsed.status === "ok") {
-        proposedAnchor =
-          parsed.decision.hookSelection?.anchor.slice(0, 120) ?? null;
-        proposedFocus =
-          parsed.decision.hookSelection?.focus.slice(0, 120) ?? null;
-        const assessment = assessHookAwareDecision(parsed.decision, {
+        const assessment = assessDecisionForContext(parsed.decision, {
           childText,
           history,
           scenario,
-          hookProgress,
           explicitStop: selection.contract.move === "CLOSE",
         });
-        if (assessment.accepted) {
-          const transition = applyHookAwareDecision(
-            hookProgress,
-            parsed.decision,
-            turnId,
-          );
-          if (transition.applied) {
-            decision = parsed.decision;
-            nextHookProgress = transition.state;
-            decisionStatus = "ok";
-            decisionReason = transition.reason;
-            modelContinuation = decision.reply;
-          } else {
-            decisionStatus = "quality_rejected";
-            decisionReason = transition.detail
-              ? `${transition.reason}:${transition.detail}`
-              : transition.reason;
-            error = "decision_transition_rejected";
-          }
+        if (assessment.publishable) {
+          decision = parsed.decision;
+          decisionStatus = "ok";
+          decisionReason = assessment.reason;
+          modelContinuation = decision.reply;
         } else {
           decisionStatus = "quality_rejected";
           decisionReason = assessment.reason;
@@ -273,7 +231,7 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
   }
 
   if (!modelContinuation.trim()) {
-    const fallback = safeHookFallback(selection.contract);
+    const fallback = fallbackContinuationForContract(selection.contract);
     enqueueEvent(controller, encoder, {
       type: "delta",
       text: fallback,
@@ -291,15 +249,12 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
     requestInputChars,
     decisionStatus,
     decisionReason,
-    proposedAnchor,
-    proposedFocus,
     error,
   };
   enqueueEvent(controller, encoder, {
     type: "done",
     turnId,
     v2State: selection.nextState,
-    hookProgress: nextHookProgress,
     contract: selection.contract,
     decision,
     debug,
@@ -309,9 +264,8 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
   console.log("[guide-v2] request complete", {
     turnId,
     move: selection.contract.move,
+    dimension: selection.contract.guidance.dimension,
     nextMove: decision?.nextMove ?? null,
-    hookPhase: nextHookProgress.phase,
-    activeHookId: nextHookProgress.activeHookId,
     decisionStatus,
     decisionReason,
     firstContentMs,
@@ -319,21 +273,6 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
     totalLatencyMs: debug.totalLatencyMs,
     error,
   });
-}
-
-function safeHookFallback(
-  contract: ReturnType<typeof selectTurnContract>["contract"],
-): string {
-  if (contract.move === "CLOSE") {
-    return "我们先讲到这里。";
-  }
-  if (contract.acknowledgement === "CORRECTION") {
-    return "我会按你刚才的新说法来理解。你可以接着讲。";
-  }
-  if (contract.acknowledgement === "STUCK") {
-    return "这个问题可以先跳过。我们换一个故事细节。";
-  }
-  return "我刚才没有想好合适的问题。请再说一次好吗？";
 }
 
 function sanitizeHistory(value: unknown): ChatMessage[] {
