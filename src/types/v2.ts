@@ -230,6 +230,8 @@ export type StreamDebug = {
     | "quality_rejected"
     | "upstream_error";
   decisionReason: string | null;
+  proposedAnchor: string | null;
+  proposedFocus: string | null;
   error: string | null;
 };
 

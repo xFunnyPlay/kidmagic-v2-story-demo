@@ -198,6 +198,8 @@ export default function Home() {
         requestInputChars: 0,
         decisionStatus: "upstream_error",
         decisionReason: "request_error",
+        proposedAnchor: null,
+        proposedFocus: null,
         error: "request_error",
       });
     } finally {
@@ -405,6 +407,12 @@ export default function Home() {
                 </p>
                 <p>
                   decisionReason: {debug?.decisionReason ?? "none"}
+                </p>
+                <p>
+                  proposedAnchor: {debug?.proposedAnchor ?? "none"}
+                </p>
+                <p>
+                  proposedFocus: {debug?.proposedFocus ?? "none"}
                 </p>
                 <p>error: {debug?.error ?? "none"}</p>
               </div>

@@ -12,7 +12,7 @@ function modelDecision(overrides = {}) {
     mode: "NEW_COVERAGE",
     targetHookId: null,
     hookType: "FEATURE_REASON",
-    anchor: "会发光的屋子",
+    anchor: "会发光屋子",
     focus: "屋子发光的原因",
     question: "这个屋子为什么会发光呀？",
   };
@@ -252,9 +252,14 @@ test("an ungrounded model question is rejected without reviving the old generic 
     assert.equal(deltas[0], "我听见你的想法了。");
     assert.equal(deltas.includes(invalid.reply), false);
     assert.equal(deltas.length, 2);
-    assert.match(deltas[1], /先不乱猜/);
+    assert.match(deltas[1], /已经想好/);
     assert.doesNotMatch(deltas[1], /外形或本领/);
     assert.equal(events.at(-1).hookProgress.hooks.length, 0);
+    assert.equal(
+      events.at(-1).debug.proposedAnchor,
+      "从未出现的魔法钥匙",
+    );
+    assert.equal(events.at(-1).debug.proposedFocus, "屋子发光的原因");
   } finally {
     globalThis.fetch = originalFetch;
     restoreTestEnv(originalEnv);
@@ -290,7 +295,9 @@ test("an incomplete model decision preserves hook progress and pauses safely", a
     assert.equal(done.hookProgress.activeHookId, null);
     assert.deepEqual(done.hookProgress.hooks, []);
     assert.equal(deltas.includes("这个输出缺少必要的决策字段。"), false);
-    assert.match(deltas.at(-1), /先不乱猜/);
+    assert.match(deltas.at(-1), /已经想好/);
+    assert.equal(done.debug.proposedAnchor, null);
+    assert.equal(done.debug.proposedFocus, null);
   } finally {
     globalThis.fetch = originalFetch;
     restoreTestEnv(originalEnv);

@@ -200,6 +200,8 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
   let nextHookProgress = hookProgress;
   let decisionStatus: StreamDebug["decisionStatus"] = "upstream_error";
   let decisionReason: string | null = null;
+  let proposedAnchor: string | null = null;
+  let proposedFocus: string | null = null;
   let error: string | null = null;
 
   try {
@@ -212,6 +214,10 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
       );
       const parsed = parseHookAwareTurnDecision(content);
       if (parsed.status === "ok") {
+        proposedAnchor =
+          parsed.decision.hookSelection?.anchor.slice(0, 120) ?? null;
+        proposedFocus =
+          parsed.decision.hookSelection?.focus.slice(0, 120) ?? null;
         const assessment = assessHookAwareDecision(parsed.decision, {
           childText,
           history,
@@ -285,6 +291,8 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
     requestInputChars,
     decisionStatus,
     decisionReason,
+    proposedAnchor,
+    proposedFocus,
     error,
   };
   enqueueEvent(controller, encoder, {
@@ -320,9 +328,12 @@ function safeHookFallback(
     return "我们先讲到这里。";
   }
   if (contract.acknowledgement === "CORRECTION") {
-    return "我会按你刚才的新说法来理解，这里先不继续追问。";
+    return "我会按你刚才的新说法来理解。这个新设定还会带来什么变化呢？";
   }
-  return "这个地方我先不乱猜，我们先把已经想到的内容放在这里。";
+  if (contract.acknowledgement === "STUCK") {
+    return "这个问题可以先跳过。故事里还有哪件事是你想继续讲的？";
+  }
+  return "我先不替你补内容。这个故事里还有什么是你已经想好、但刚才没有说出来的？";
 }
 
 function sanitizeHistory(value: unknown): ChatMessage[] {

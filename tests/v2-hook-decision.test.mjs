@@ -122,6 +122,127 @@ test("purpose: after A1 is answered the model may select a different B1", () => 
   );
 });
 
+test("purpose: harmless wording changes do not make a grounded anchor disappear", () => {
+  const result = parseHookAwareTurnDecision(
+    JSON.stringify(
+      newHookDecision({
+        hookSelection: {
+          mode: "NEW_COVERAGE",
+          targetHookId: null,
+          hookType: "RELATION_CHANGE",
+          anchor: "蒙面大侠和亮亮成为朋友",
+          focus: "两人成为朋友后的关系",
+          question: "他们成为朋友以后，第一次一起做了什么呀？",
+        },
+        reply: "他们成为朋友以后，第一次一起做了什么呀？",
+      }),
+    ),
+  );
+  assert.equal(result.status, "ok");
+
+  assert.deepEqual(
+    assessHookAwareDecision(result.decision, BASE_CONTEXT),
+    {
+      accepted: true,
+      reason: "new_hook_allowed",
+    },
+  );
+});
+
+test("purpose: a paraphrased attribute remains grounded after harmless particles are removed", () => {
+  const result = parseHookAwareTurnDecision(
+    JSON.stringify(
+      newHookDecision({
+        hookSelection: {
+          mode: "NEW_COVERAGE",
+          targetHookId: null,
+          hookType: "FEATURE_REASON",
+          anchor: "蒙面大侠黄色面罩",
+          focus: "黄色面罩的来历",
+          question: "蒙面大侠的黄色面罩是从哪里来的呀？",
+        },
+        reply: "蒙面大侠的黄色面罩是从哪里来的呀？",
+      }),
+    ),
+  );
+  assert.equal(result.status, "ok");
+
+  assert.deepEqual(
+    assessHookAwareDecision(result.decision, {
+      ...BASE_CONTEXT,
+      childText:
+        "亮亮遇到一个蒙面大侠，然后他有黄色的面罩，他们成为了好朋友。",
+    }),
+    {
+      accepted: true,
+      reason: "new_hook_allowed",
+    },
+  );
+});
+
+test("purpose: sharing a character name cannot smuggle a new object into the story", () => {
+  const result = parseHookAwareTurnDecision(
+    JSON.stringify(
+      newHookDecision({
+        hookSelection: {
+          mode: "NEW_COVERAGE",
+          targetHookId: null,
+          hookType: "SOLUTION",
+          anchor: "蒙面大侠有魔法钥匙",
+          focus: "魔法钥匙的用途",
+          question: "蒙面大侠会用魔法钥匙打开什么呀？",
+        },
+        reply: "蒙面大侠会用魔法钥匙打开什么呀？",
+      }),
+    ),
+  );
+  assert.equal(result.status, "ok");
+
+  assert.deepEqual(
+    assessHookAwareDecision(result.decision, BASE_CONTEXT),
+    {
+      accepted: false,
+      reason: "anchor_not_grounded",
+    },
+  );
+});
+
+test("purpose: a short historical character mention cannot approve a longer invented anchor", () => {
+  const result = parseHookAwareTurnDecision(
+    JSON.stringify(
+      newHookDecision({
+        hookSelection: {
+          mode: "NEW_COVERAGE",
+          targetHookId: null,
+          hookType: "SOLUTION",
+          anchor: "蒙面大侠有魔法钥匙",
+          focus: "魔法钥匙的用途",
+          question: "蒙面大侠会用魔法钥匙打开什么呀？",
+        },
+        reply: "蒙面大侠会用魔法钥匙打开什么呀？",
+      }),
+    ),
+  );
+  assert.equal(result.status, "ok");
+
+  assert.deepEqual(
+    assessHookAwareDecision(result.decision, {
+      ...BASE_CONTEXT,
+      childText: "嗯。",
+      history: [
+        {
+          role: "user",
+          content: "蒙面大侠",
+        },
+      ],
+    }),
+    {
+      accepted: false,
+      reason: "anchor_not_grounded",
+    },
+  );
+});
+
 test("purpose: a reworded question cannot reuse an existing normalized focus", () => {
   const result = parseHookAwareTurnDecision(
     JSON.stringify(
