@@ -66,11 +66,37 @@ test("Prompt 明确禁止回答后继续追问为什么的为什么", () => {
   assert.match(result, /必须切换到另一个高价值 focus/);
 });
 
+test("回答一个 hook 后优先回到此前完整故事，而不立刻深挖本轮新细节", () => {
+  const result = prompt();
+  assert.match(result, /本轮回答之前已经讲出的完整故事/);
+  assert.match(result, /不得抓住本轮刚回答的新细节/);
+  assert.match(result, /同一方向的第二层延伸/);
+});
+
+test("第一层不会凭空制造困难或冲突作为追问", () => {
+  const result = prompt();
+  assert.match(result, /禁止为了制造新问题而凭空加入/);
+  assert.match(result, /困难、危险、任务或冲突/);
+});
+
 test("第一次不知道时优先切换其他高价值 coverage hook", () => {
   const result = prompt();
   assert.match(result, /得到 UNCERTAIN 时/);
   assert.match(result, /先用 NEW_COVERAGE 切换过去/);
   assert.match(result, /不要.*围绕原问题连续追问/);
+});
+
+test("一次“没有”只关闭当前问题，不能触发整段故事收尾", () => {
+  const result = prompt();
+  assert.match(result, /“没有”“没有呀”“没发生”/);
+  assert.match(result, /不等于不想继续/);
+  assert.match(result, /不得仅凭这一次短回答 WRAP_UP/);
+});
+
+test("角色已有称呼时不再使用笼统身份问题", () => {
+  const result = prompt();
+  assert.match(result, /不要再笼统追问“他到底是谁”/);
+  assert.match(result, /尚未解释的具体特征、动机、行动或关系/);
 });
 
 test("第一阶段明确禁止提前进入 Expansion", () => {
