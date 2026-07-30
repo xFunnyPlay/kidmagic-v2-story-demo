@@ -96,6 +96,37 @@ export type HookResponseOutcome =
   | "REJECTED"
   | "STOP";
 
+export type PreviousHookOutcome =
+  | HookResponseOutcome
+  | "NOT_APPLICABLE";
+
+export type HookAwareNextMove =
+  | "ASK_NEW_HOOK"
+  | "ASK_EXPANSION"
+  | "WRAP_UP"
+  | "STOP";
+
+export type HookSelectionMode =
+  | "NEW_COVERAGE"
+  | "REVISIT_UNCERTAIN"
+  | "EXPAND_ANSWERED";
+
+export type HookSelection = {
+  mode: HookSelectionMode;
+  targetHookId: string | null;
+  hookType: StoryHookType;
+  anchor: string;
+  focus: string;
+  question: string;
+};
+
+export type HookAwareTurnDecision = {
+  previousHookOutcome: PreviousHookOutcome;
+  nextMove: HookAwareNextMove;
+  hookSelection: HookSelection | null;
+  reply: string;
+};
+
 export type QuestionQuality = {
   grounded: boolean;
   newGap: boolean;
