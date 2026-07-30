@@ -385,6 +385,8 @@ function anchorMatchesSource(anchor: string, source: string): boolean {
   const matchingCharacters = [...normalizedAnchor].filter(
     (character) => sourceCharacters.has(character),
   ).length;
+  const unmatchedCharacters =
+    normalizedAnchor.length - matchingCharacters;
   const characterCoverage =
     matchingCharacters / normalizedAnchor.length;
   const anchorPairs = characterPairs(normalizedAnchor);
@@ -396,7 +398,8 @@ function anchorMatchesSource(anchor: string, source: string): boolean {
     anchorPairs.length > 0 ? matchingPairs / anchorPairs.length : 0;
 
   return (
-    characterCoverage >= 0.9 &&
+    unmatchedCharacters <= 1 &&
+    characterCoverage >= 0.85 &&
     pairCoverage >= 0.4 &&
     matchingPairs >= 2
   );

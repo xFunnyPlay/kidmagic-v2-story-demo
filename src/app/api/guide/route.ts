@@ -328,12 +328,12 @@ function safeHookFallback(
     return "我们先讲到这里。";
   }
   if (contract.acknowledgement === "CORRECTION") {
-    return "我会按你刚才的新说法来理解。这个新设定还会带来什么变化呢？";
+    return "我会按你刚才的新说法来理解。你可以接着讲。";
   }
   if (contract.acknowledgement === "STUCK") {
-    return "这个问题可以先跳过。故事里还有哪件事是你想继续讲的？";
+    return "这个问题可以先跳过。我们换一个故事细节。";
   }
-  return "我先不替你补内容。这个故事里还有什么是你已经想好、但刚才没有说出来的？";
+  return "我刚才没有想好合适的问题。请再说一次好吗？";
 }
 
 function sanitizeHistory(value: unknown): ChatMessage[] {

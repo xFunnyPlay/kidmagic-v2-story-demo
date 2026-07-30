@@ -149,6 +149,37 @@ test("purpose: harmless wording changes do not make a grounded anchor disappear"
   );
 });
 
+test("purpose: the live wording change from meeting to encountering remains grounded", () => {
+  const result = parseHookAwareTurnDecision(
+    JSON.stringify(
+      newHookDecision({
+        hookSelection: {
+          mode: "NEW_COVERAGE",
+          targetHookId: null,
+          hookType: "FEATURE_REASON",
+          anchor: "亮亮遇到的蒙面大侠",
+          focus: "蒙面大侠戴面罩的原因",
+          question: "蒙面大侠为什么一直戴着面罩呀？",
+        },
+        reply: "蒙面大侠为什么一直戴着面罩呀？",
+      }),
+    ),
+  );
+  assert.equal(result.status, "ok");
+
+  assert.deepEqual(
+    assessHookAwareDecision(result.decision, {
+      ...BASE_CONTEXT,
+      childText:
+        "亮亮在星球上，有一天碰到一个蒙面大侠，他有黄色的面罩。",
+    }),
+    {
+      accepted: true,
+      reason: "new_hook_allowed",
+    },
+  );
+});
+
 test("purpose: a paraphrased attribute remains grounded after harmless particles are removed", () => {
   const result = parseHookAwareTurnDecision(
     JSON.stringify(
