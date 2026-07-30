@@ -147,6 +147,13 @@ export type StreamDebug = {
   totalLatencyMs: number;
   historyMessageCount: number;
   requestInputChars: number;
+  decisionStatus:
+    | "ok"
+    | "parse_error"
+    | "schema_error"
+    | "quality_rejected"
+    | "upstream_error";
+  decisionReason: string | null;
   error: string | null;
 };
 
@@ -165,5 +172,6 @@ export type GuideStreamEvent =
       turnId: number;
       v2State: V2State;
       contract: TurnContract;
+      decision: SemanticTurnDecision | null;
       debug: StreamDebug;
     };

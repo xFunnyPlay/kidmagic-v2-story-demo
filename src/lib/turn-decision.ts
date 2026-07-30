@@ -1,9 +1,11 @@
 import type {
+  ChatMessage,
   EngagementEvidence,
   EngagementStatus,
   QuestionQuality,
   SemanticNextMove,
   SemanticTurnDecision,
+  StoryScenario,
   StoryHookType,
   StoryReadiness,
 } from "../types/v2";
@@ -92,8 +94,19 @@ export type DecisionPublishability =
       reason:
         | "question_quality_failed"
         | "explicit_stop_mismatch"
-        | "disengagement_mismatch";
+        | "explicit_stop_evidence_missing"
+        | "disengagement_mismatch"
+        | "stop_without_disengagement"
+        | "anchor_not_grounded"
+        | "question_repeated";
     };
+
+export type DecisionContext = {
+  childText: string;
+  history: ChatMessage[];
+  scenario: StoryScenario;
+  explicitStop: boolean;
+};
 
 export function parseSemanticTurnDecision(
   content: string,
@@ -146,6 +159,16 @@ export function assessDecisionPublishability(
       reason: "disengagement_mismatch",
     };
   }
+  if (
+    decision.nextMove === "STOP" &&
+    decision.engagement.status !== "DISENGAGED" &&
+    !explicitlyStopped
+  ) {
+    return {
+      publishable: false,
+      reason: "stop_without_disengagement",
+    };
+  }
   if (!isQuestionMove(decision.nextMove)) {
     return {
       publishable: true,
@@ -168,6 +191,48 @@ export function assessDecisionPublishability(
   };
 }
 
+export function assessDecisionForContext(
+  decision: SemanticTurnDecision,
+  context: DecisionContext,
+): DecisionPublishability {
+  if (
+    context.explicitStop &&
+    (
+      decision.nextMove !== "STOP" ||
+      decision.engagement.status !== "DISENGAGED" ||
+      !decision.engagement.evidence.includes("EXPLICIT_STOP")
+    )
+  ) {
+    return {
+      publishable: false,
+      reason:
+        decision.nextMove === "STOP"
+          ? "explicit_stop_evidence_missing"
+          : "explicit_stop_mismatch",
+    };
+  }
+
+  const baseAssessment = assessDecisionPublishability(decision);
+  if (!baseAssessment.publishable || !isQuestionMove(decision.nextMove)) {
+    return baseAssessment;
+  }
+
+  const candidate = decision.candidateQuestion;
+  if (!candidate || !anchorIsGrounded(candidate.anchor, context)) {
+    return {
+      publishable: false,
+      reason: "anchor_not_grounded",
+    };
+  }
+  if (questionWasAlreadyAsked(candidate.question, context.history)) {
+    return {
+      publishable: false,
+      reason: "question_repeated",
+    };
+  }
+  return baseAssessment;
+}
+
 function validateDecisionSchema(value: unknown): string[] {
   if (!isRecord(value)) return ["decision_must_be_object"];
   const issues: string[] = [];
@@ -180,6 +245,7 @@ function validateDecisionSchema(value: unknown): string[] {
     }
     if (
       !Array.isArray(value.engagement.evidence) ||
+      value.engagement.evidence.length === 0 ||
       !value.engagement.evidence.every(isEngagementEvidence)
     ) {
       issues.push("invalid_engagement_evidence");
@@ -207,8 +273,16 @@ function validateDecisionSchema(value: unknown): string[] {
     ) {
       issues.push("reply_must_match_candidate_question");
     }
-  } else if (value.candidateQuestion !== null) {
-    issues.push("non_question_move_requires_null_candidate");
+  } else {
+    if (value.candidateQuestion !== null) {
+      issues.push("non_question_move_requires_null_candidate");
+    }
+    if (
+      nonEmptyString(value.reply) &&
+      countQuestionMarks(value.reply) > 0
+    ) {
+      issues.push("non_question_move_cannot_ask_question");
+    }
   }
 
   return issues;
@@ -293,7 +367,10 @@ function nonEmptyString(value: unknown): value is string {
 }
 
 function normalizeText(value: string): string {
-  return value.trim().replace(/\s+/g, " ");
+  return value
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(/[“”"'‘’]/g, "");
 }
 
 function countQuestionMarks(value: string): number {
@@ -304,4 +381,35 @@ function countQuestionMarks(value: string): number {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function anchorIsGrounded(
+  anchor: string,
+  context: DecisionContext,
+): boolean {
+  const normalizedAnchor = normalizeText(anchor);
+  if (!normalizedAnchor) return false;
+  const sources = [
+    context.scenario.background,
+    context.scenario.creativeTask,
+    context.childText,
+    ...context.history
+      .filter((message) => message.role === "user")
+      .map((message) => message.content),
+  ];
+  return sources.some((source) =>
+    normalizeText(source).includes(normalizedAnchor)
+  );
+}
+
+function questionWasAlreadyAsked(
+  question: string,
+  history: ChatMessage[],
+): boolean {
+  const normalizedQuestion = normalizeText(question);
+  return history
+    .filter((message) => message.role === "assistant")
+    .some((message) =>
+      normalizeText(message.content).includes(normalizedQuestion)
+    );
 }

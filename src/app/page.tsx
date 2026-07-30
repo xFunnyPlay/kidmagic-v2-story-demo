@@ -16,6 +16,7 @@ import type {
   ChatMessage,
   GuideRequest,
   GuideStreamEvent,
+  SemanticTurnDecision,
   StoryScenario,
   StreamDebug,
   TurnContract,
@@ -49,6 +50,7 @@ export default function Home() {
   const [turnId, setTurnId] = useState(0);
   const [v2State, setV2State] = useState<V2State>(INITIAL_V2_STATE);
   const [contract, setContract] = useState<TurnContract | null>(null);
+  const [decision, setDecision] = useState<SemanticTurnDecision | null>(null);
   const [debug, setDebug] = useState<StreamDebug | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -65,6 +67,7 @@ export default function Home() {
     setTurnId(0);
     setV2State(INITIAL_V2_STATE);
     setContract(null);
+    setDecision(null);
     setDebug(null);
   }
 
@@ -86,6 +89,7 @@ export default function Home() {
     setTurnId(0);
     setV2State(INITIAL_V2_STATE);
     setContract(null);
+    setDecision(null);
     setDebug(null);
   }
 
@@ -125,6 +129,7 @@ export default function Home() {
     setInput("");
     setIsReplying(true);
     setContract(null);
+    setDecision(null);
     setDebug(null);
 
     try {
@@ -159,6 +164,7 @@ export default function Home() {
             setTurnId(streamEvent.turnId);
             setV2State(streamEvent.v2State);
             setContract(streamEvent.contract);
+            setDecision(streamEvent.decision);
             setDebug(streamEvent.debug);
           }
         }
@@ -179,6 +185,8 @@ export default function Home() {
         totalLatencyMs: 0,
         historyMessageCount: 0,
         requestInputChars: 0,
+        decisionStatus: "upstream_error",
+        decisionReason: "request_error",
         error: "request_error",
       });
     } finally {
@@ -339,6 +347,15 @@ export default function Home() {
                 <p>questionBudget: {contract?.questionBudget ?? "none"}</p>
                 <p>supportLevel: {contract?.supportLevel ?? "none"}</p>
                 <p>reason: {contract?.reason ?? "none"}</p>
+                <p>engagement: {decision?.engagement.status ?? "none"}</p>
+                <p>storyReadiness: {decision?.storyReadiness ?? "none"}</p>
+                <p>nextMove: {decision?.nextMove ?? "none"}</p>
+                <p>
+                  hookType: {decision?.candidateQuestion?.hookType ?? "none"}
+                </p>
+                <p>
+                  hookAnchor: {decision?.candidateQuestion?.anchor ?? "none"}
+                </p>
                 <p>stuckStreak: {v2State.stuckStreak}</p>
                 <p>firstContentMs: {debug?.firstContentMs ?? "none"}</p>
                 <p>
@@ -356,6 +373,12 @@ export default function Home() {
                 </p>
                 <p>
                   requestInputChars: {debug?.requestInputChars ?? "none"}
+                </p>
+                <p>
+                  decisionStatus: {debug?.decisionStatus ?? "none"}
+                </p>
+                <p>
+                  decisionReason: {debug?.decisionReason ?? "none"}
                 </p>
                 <p>error: {debug?.error ?? "none"}</p>
               </div>

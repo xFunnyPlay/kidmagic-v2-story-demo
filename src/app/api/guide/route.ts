@@ -10,10 +10,15 @@ import {
   buildV2SystemPrompt,
 } from "../../../lib/reply-prompt.ts";
 import { normalizeStoryScenario } from "../../../lib/story-scenario.ts";
+import {
+  assessDecisionForContext,
+  parseSemanticTurnDecision,
+} from "../../../lib/turn-decision.ts";
 import type {
   ChatMessage,
   GuideRequest,
   GuideStreamEvent,
+  SemanticTurnDecision,
   StreamDebug,
 } from "../../../types/v2";
 
@@ -103,13 +108,16 @@ export async function POST(request: Request) {
       });
 
       void streamModelReply({
+        childText,
         controller,
         encoder,
+        history,
         requestReceivedAt,
         localControllerMs,
         historyMessageCount: history.length,
         requestInputChars,
         messages,
+        scenario,
         turnId,
         selection,
       });
@@ -127,26 +135,32 @@ export async function POST(request: Request) {
 }
 
 type StreamModelInput = {
+  childText: string;
   controller: ReadableStreamDefaultController<Uint8Array>;
   encoder: TextEncoder;
+  history: ChatMessage[];
   requestReceivedAt: number;
   localControllerMs: number;
   historyMessageCount: number;
   requestInputChars: number;
   messages: ChatCompletionMessageParam[];
+  scenario: NonNullable<ReturnType<typeof normalizeStoryScenario>>;
   turnId: number;
   selection: ReturnType<typeof selectTurnContract>;
 };
 
 async function streamModelReply(input: StreamModelInput): Promise<void> {
   const {
+    childText,
     controller,
     encoder,
+    history,
     requestReceivedAt,
     localControllerMs,
     historyMessageCount,
     requestInputChars,
     messages,
+    scenario,
     turnId,
     selection,
   } = input;
@@ -161,27 +175,57 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
   const firstContentMs = elapsedMs(performance.now(), requestReceivedAt);
   let modelFirstContentMs: number | null = null;
   let modelContinuation = "";
+  let decision: SemanticTurnDecision | null = null;
+  let decisionStatus: StreamDebug["decisionStatus"] = "upstream_error";
+  let decisionReason: string | null = null;
   let error: string | null = null;
 
   try {
     const modelRequest = buildV2ModelRequest(model as string, messages);
     const completion = await client!.chat.completions.create(modelRequest);
-    for await (const chunk of completion) {
-      const content = chunk.choices[0]?.delta?.content;
-      if (typeof content !== "string" || !content) continue;
-      if (modelFirstContentMs === null) {
-        modelFirstContentMs = elapsedMs(
-          performance.now(),
-          requestReceivedAt,
-        );
+    const content = completion.choices[0]?.message?.content;
+    if (typeof content === "string" && content.trim()) {
+      modelFirstContentMs = elapsedMs(
+        performance.now(),
+        requestReceivedAt,
+      );
+      const parsed = parseSemanticTurnDecision(content);
+      if (parsed.status === "ok") {
+        const assessment = assessDecisionForContext(parsed.decision, {
+          childText,
+          history,
+          scenario,
+          explicitStop: selection.contract.move === "CLOSE",
+        });
+        if (assessment.publishable) {
+          decision = parsed.decision;
+          decisionStatus = "ok";
+          decisionReason = assessment.reason;
+          modelContinuation = decision.reply;
+        } else {
+          decisionStatus = "quality_rejected";
+          decisionReason = assessment.reason;
+          error = "decision_rejected";
+        }
+      } else {
+        decisionStatus = parsed.status;
+        decisionReason = parsed.issues[0] ?? null;
+        error = parsed.status;
       }
-      modelContinuation += content;
+    } else {
+      decisionStatus = "parse_error";
+      decisionReason = "empty_model_content";
+      error = "empty_model_reply";
+    }
+    if (modelContinuation) {
       enqueueEvent(controller, encoder, {
         type: "delta",
-        text: content,
+        text: modelContinuation,
       });
     }
   } catch (cause) {
+    decisionStatus = "upstream_error";
+    decisionReason = "upstream_api_error";
     error = "upstream_api_error";
     console.error("[guide-v2] upstream request failed", safeError(cause));
   }
@@ -203,6 +247,8 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
     totalLatencyMs: elapsedMs(performance.now(), requestReceivedAt),
     historyMessageCount,
     requestInputChars,
+    decisionStatus,
+    decisionReason,
     error,
   };
   enqueueEvent(controller, encoder, {
@@ -210,6 +256,7 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
     turnId,
     v2State: selection.nextState,
     contract: selection.contract,
+    decision,
     debug,
   });
   controller.close();
@@ -218,6 +265,9 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
     turnId,
     move: selection.contract.move,
     dimension: selection.contract.guidance.dimension,
+    nextMove: decision?.nextMove ?? null,
+    decisionStatus,
+    decisionReason,
     firstContentMs,
     modelFirstContentMs,
     totalLatencyMs: debug.totalLatencyMs,

@@ -2,9 +2,22 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  assessDecisionForContext,
   assessDecisionPublishability,
   parseSemanticTurnDecision,
 } from "../src/lib/turn-decision.ts";
+
+const DECISION_CONTEXT = {
+  childText:
+    "蒙面大侠觉得很孤单，所以来到月球，后来和亮亮成了好朋友。",
+  history: [],
+  scenario: {
+    id: "scenario-offline",
+    background: "亮亮住在月球上，他想找到一个朋友。",
+    creativeTask: "设计一位可能成为亮亮朋友的角色。",
+  },
+  explicitStop: false,
+};
 
 function validQuestionDecision(overrides = {}) {
   return {
@@ -150,6 +163,32 @@ test("purpose: wrap-up is valid without inventing another candidate question", (
   );
 });
 
+test("purpose: wrap-up cannot hide another question in its reply", () => {
+  const decision = validQuestionDecision({
+    storyReadiness: "READY_TO_WRAP",
+    nextMove: "WRAP_UP",
+    candidateQuestion: null,
+    reply: "我们可以整理故事了，你还想继续吗？",
+  });
+  const result = parseSemanticTurnDecision(JSON.stringify(decision));
+
+  assert.equal(result.status, "schema_error");
+  assert.ok(result.issues.includes("non_question_move_cannot_ask_question"));
+});
+
+test("purpose: engagement judgment requires observable evidence", () => {
+  const decision = validQuestionDecision({
+    engagement: {
+      status: "ENGAGED",
+      evidence: [],
+    },
+  });
+  const result = parseSemanticTurnDecision(JSON.stringify(decision));
+
+  assert.equal(result.status, "schema_error");
+  assert.ok(result.issues.includes("invalid_engagement_evidence"));
+});
+
 test("purpose: malformed model output never becomes a silent default decision", () => {
   assert.equal(
     parseSemanticTurnDecision("我觉得可以继续问问他。").status,
@@ -164,5 +203,76 @@ test("purpose: malformed model output never becomes a silent default decision", 
   assert.equal(result.status, "schema_error");
   assert.ok(
     result.issues.includes("quality_notRepeated_must_be_boolean"),
+  );
+});
+
+test("purpose: code verifies that a question anchor really exists in the story context", () => {
+  const result = parseSemanticTurnDecision(
+    JSON.stringify(validQuestionDecision()),
+  );
+
+  assert.equal(result.status, "ok");
+  assert.deepEqual(
+    assessDecisionForContext(result.decision, DECISION_CONTEXT),
+    {
+      publishable: true,
+      reason: "quality_gate_passed",
+    },
+  );
+
+  result.decision.candidateQuestion.anchor = "从未出现的魔法钥匙";
+  assert.deepEqual(
+    assessDecisionForContext(result.decision, DECISION_CONTEXT),
+    {
+      publishable: false,
+      reason: "anchor_not_grounded",
+    },
+  );
+});
+
+test("purpose: code blocks the same question when it already appears in assistant history", () => {
+  const result = parseSemanticTurnDecision(
+    JSON.stringify(validQuestionDecision()),
+  );
+  assert.equal(result.status, "ok");
+
+  const assessment = assessDecisionForContext(result.decision, {
+    ...DECISION_CONTEXT,
+    history: [
+      {
+        role: "assistant",
+        content: "我听懂了。蒙面大侠是怎么来到月球的呀？",
+      },
+    ],
+  });
+  assert.deepEqual(assessment, {
+    publishable: false,
+    reason: "question_repeated",
+  });
+});
+
+test("purpose: a locally detected stop requires matching model evidence", () => {
+  const decision = validQuestionDecision({
+    engagement: {
+      status: "DISENGAGED",
+      evidence: ["VERY_SHORT_RESPONSE"],
+    },
+    storyReadiness: "READY_TO_WRAP",
+    nextMove: "STOP",
+    candidateQuestion: null,
+    reply: "我们先讲到这里。",
+  });
+  const result = parseSemanticTurnDecision(JSON.stringify(decision));
+  assert.equal(result.status, "ok");
+
+  assert.deepEqual(
+    assessDecisionForContext(result.decision, {
+      ...DECISION_CONTEXT,
+      explicitStop: true,
+    }),
+    {
+      publishable: false,
+      reason: "explicit_stop_evidence_missing",
+    },
   );
 });

@@ -216,11 +216,11 @@ test("reply prompt makes respect a boundary around required guidance", () => {
   );
   const prompt = buildV2SystemPrompt(selection.contract, TEST_SCENARIO);
 
-  assert.match(prompt, /必须是一个真正推动表达或想象的问题/);
+  assert.match(prompt, /判断下一步是否还值得提问/);
   assert.match(prompt, /历史 assistant 提出的想法不是儿童事实/);
-  assert.match(prompt, /不能说成已经发生/);
-  assert.match(prompt, /最多一个问号/);
-  assert.match(prompt, /问题不能只是“还有呢”或“然后呢”/);
+  assert.match(prompt, /不得添加新事实/);
+  assert.match(prompt, /每轮最多一个主要问题、一个问号/);
+  assert.match(prompt, /不要按固定问题数量停止/);
   assert.doesNotMatch(prompt, /蓝色|黄色|小狗|森林/);
 });
 
@@ -232,20 +232,17 @@ test("story-hook prompt asks for one unanswered causal or motivational gap", () 
   );
   const prompt = buildV2SystemPrompt(result.contract, TEST_SCENARIO);
 
-  assert.match(prompt, /故事内部尚未说清的细节/);
-  assert.match(prompt, /特征背后的动机/);
-  assert.match(prompt, /怎样完成/);
-  assert.match(prompt, /因果连接/);
-  assert.match(prompt, /按以下优先级/);
-  assert.match(prompt, /优先使用“为什么”或“怎么”/);
-  assert.match(prompt, /禁止使用“如果”“假如”“要是”/);
-  assert.match(prompt, /禁止添加新的地点、能力、道具或活动/);
-  assert.match(prompt, /禁止在存在具体故事空白时泛问接下来发生什么/);
-  assert.match(prompt, /不要询问儿童已经明确说过答案的信息/);
-  assert.doesNotMatch(prompt, /需要提出假设时/);
+  assert.match(prompt, /故事内部是否还有真正有价值的空白/);
+  assert.match(prompt, /角色身份或独特特征的原因/);
+  assert.match(prompt, /动作怎样完成/);
+  assert.match(prompt, /事件间因果/);
+  assert.match(prompt, /优先问“为什么”或“怎么”/);
+  assert.match(prompt, /不能询问已经回答的内容/);
+  assert.match(prompt, /只有核心人物和主要情节已经能理解/);
+  assert.match(prompt, /才选择 ASK_EXPANSION/);
 });
 
-test("fast acknowledgement is local and model prompt requests only continuation", () => {
+test("fast acknowledgement stays local while the model returns one decision", () => {
   const result = selectTurnContract(
     "小钟叫滴答，它每天提醒大家回家。有一天它停了，所以大家开始寻找原因。",
     INITIAL_V2_STATE,
@@ -255,9 +252,9 @@ test("fast acknowledgement is local and model prompt requests only continuation"
   const prompt = buildV2SystemPrompt(result.contract, TEST_SCENARIO);
 
   assert.equal(acknowledgement, "我听懂这个故事了。");
-  assert.match(prompt, /页面已经先向儿童显示/);
-  assert.match(prompt, /只生成紧接在这句话后面的剩余内容/);
-  assert.match(prompt, /不得重复、改写或再次回应这句话/);
+  assert.match(prompt, /页面已经先显示/);
+  assert.match(prompt, /不要重复页面已经显示的承接句/);
+  assert.match(prompt, /输出严格 JSON/);
 });
 
 test("scenario background and task stay explicitly separate from child content", () => {
@@ -269,19 +266,19 @@ test("scenario background and task stay explicitly separate from child content",
   const prompt = buildV2SystemPrompt(result.contract, TEST_SCENARIO);
 
   assert.match(prompt, /系统提供的故事资料/);
-  assert.match(prompt, /它们不是儿童发言，也不是儿童原创内容/);
+  assert.match(prompt, /不是儿童说的话，也不是儿童原创事实/);
   assert.match(prompt, new RegExp(TEST_SCENARIO.background));
   assert.match(prompt, new RegExp(TEST_SCENARIO.creativeTask));
-  assert.match(prompt, /儿童明确修改背景时，接受儿童的新设定/);
+  assert.match(prompt, /儿童明确修改背景时，以儿童的新说法为准/);
 });
 
-test("model request is a single non-thinking stream without JSON mode", () => {
+test("model request is one non-thinking structured call without retry logic", () => {
   const request = buildV2ModelRequest("model-name", [
     { role: "user", content: "测试" },
   ]);
 
-  assert.equal(request.stream, true);
+  assert.equal(request.stream, false);
   assert.deepEqual(request.thinking, { type: "disabled" });
-  assert.equal("response_format" in request, false);
-  assert.equal(request.max_completion_tokens, 100);
+  assert.deepEqual(request.response_format, { type: "json_object" });
+  assert.equal(request.max_completion_tokens, 520);
 });
