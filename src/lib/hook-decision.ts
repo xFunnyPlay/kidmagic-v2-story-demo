@@ -100,7 +100,6 @@ export type HookDecisionAssessment =
         | "target_hook_not_found"
         | "target_hook_status_mismatch"
         | "target_hook_focus_mismatch"
-        | "anchor_not_grounded"
         | "question_repeated";
     };
 
@@ -179,9 +178,6 @@ export function assessHookAwareDecision(
   }
 
   const selection = decision.hookSelection as HookSelection;
-  if (!anchorIsGrounded(selection.anchor, context)) {
-    return rejected("anchor_not_grounded");
-  }
   if (questionWasAlreadyAsked(selection.question, context.history)) {
     return rejected("question_repeated");
   }
@@ -206,6 +202,12 @@ export function assessHookAwareDecision(
   }
 
   if (context.hookProgress.phase === "WRAP") {
+    return rejected("wrong_phase");
+  }
+  if (
+    decision.nextMove === "ASK_EXPANSION" &&
+    context.hookProgress.phase !== "EXPANSION"
+  ) {
     return rejected("wrong_phase");
   }
   const targetHook = context.hookProgress.hooks.find(
@@ -355,24 +357,6 @@ function effectiveTargetStatus(
   if (outcome === "UNCERTAIN") return "UNCERTAIN";
   if (outcome === "REJECTED" || outcome === "STOP") return "CLOSED";
   return targetHook.status;
-}
-
-function anchorIsGrounded(
-  anchor: string,
-  context: HookDecisionContext,
-): boolean {
-  const normalizedAnchor = normalizeComparable(anchor);
-  const sources = [
-    context.scenario.background,
-    context.scenario.creativeTask,
-    context.childText,
-    ...context.history
-      .filter((message) => message.role === "user")
-      .map((message) => message.content),
-  ];
-  return sources.some((source) =>
-    normalizeComparable(source).includes(normalizedAnchor)
-  );
 }
 
 function questionWasAlreadyAsked(

@@ -70,6 +70,21 @@ test("purpose: the simplified contract accepts one new grounded story hook", () 
   );
 });
 
+test("purpose: a semantic anchor paraphrase cannot hide a valid Coverage question", () => {
+  const decision = newHookDecision();
+  decision.hookSelection.anchor = "模型对当前故事点的简短概括";
+  const result = parseHookAwareTurnDecision(JSON.stringify(decision));
+
+  assert.equal(result.status, "ok");
+  assert.deepEqual(
+    assessHookAwareDecision(result.decision, BASE_CONTEXT),
+    {
+      accepted: true,
+      reason: "new_hook_allowed",
+    },
+  );
+});
+
 test("purpose: the new contract no longer asks the model to grade seven quality booleans", () => {
   const decision = newHookDecision();
 
@@ -185,6 +200,40 @@ test("purpose: an uncertain B1 can be revisited only through its real server hoo
     {
       accepted: true,
       reason: "existing_hook_allowed",
+    },
+  );
+});
+
+test("purpose: Coverage phase rejects an early A2 expansion", () => {
+  const answered = resolveActiveHook(
+    stateWithActiveHook(),
+    "ANSWERED",
+    2,
+  ).state;
+  const decision = {
+    previousHookOutcome: "NOT_APPLICABLE",
+    nextMove: "ASK_EXPANSION",
+    hookSelection: {
+      mode: "EXPAND_ANSWERED",
+      targetHookId: "hook-1",
+      hookType: "RELATION_CHANGE",
+      anchor: "蒙面大侠",
+      focus: "蒙面原因",
+      question: "交到朋友以后，他还会一直戴着面具吗？",
+    },
+    reply: "交到朋友以后，他还会一直戴着面具吗？",
+  };
+  const result = parseHookAwareTurnDecision(JSON.stringify(decision));
+
+  assert.equal(result.status, "ok");
+  assert.deepEqual(
+    assessHookAwareDecision(result.decision, {
+      ...BASE_CONTEXT,
+      hookProgress: answered,
+    }),
+    {
+      accepted: false,
+      reason: "wrong_phase",
     },
   );
 });

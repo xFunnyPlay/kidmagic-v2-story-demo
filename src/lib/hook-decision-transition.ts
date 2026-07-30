@@ -40,6 +40,7 @@ export function applyHookAwareDecision(
   previousState: unknown,
   decision: HookAwareTurnDecision,
   turnId: number,
+  childText?: string,
 ): HookDecisionTransitionResult {
   const original = normalizeHookProgressState(previousState);
   if (!positiveInteger(turnId)) {
@@ -62,6 +63,7 @@ export function applyHookAwareDecision(
       working,
       decision.previousHookOutcome,
       turnId,
+      childText,
     );
     if (!resolved.applied) {
       return rejected(

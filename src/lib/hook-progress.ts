@@ -146,6 +146,7 @@ export function recordCoverageQuestion(
     anchor: normalizedInput.anchor,
     focus: normalizedInput.focus,
     coverageQuestion: normalizedInput.question,
+    coverageAnswerText: null,
     coverageTurnId: input.turnId,
     status: "COVERAGE_ASKED",
     expansionKind: null,
@@ -169,6 +170,7 @@ export function resolveActiveHook(
   previousState: unknown,
   outcome: HookResponseOutcome,
   turnId: number,
+  childText?: string,
 ): HookTransitionResult {
   const state = normalizeHookProgressState(previousState);
   const turnError = validateResolutionTurn(state, turnId);
@@ -193,6 +195,12 @@ export function resolveActiveHook(
           ? {
               ...hook,
               status: nextStatus,
+              coverageAnswerText:
+                hook.status === "COVERAGE_ASKED" &&
+                outcome === "ANSWERED" &&
+                nonEmptyString(childText)
+                  ? childText.trim()
+                  : hook.coverageAnswerText,
               lastUpdatedTurnId: turnId,
             }
           : hook,
@@ -349,6 +357,9 @@ function normalizeHookRecord(value: unknown): StoryHookProgress | null {
     anchor: value.anchor.trim(),
     focus: value.focus.trim(),
     coverageQuestion: value.coverageQuestion.trim(),
+    coverageAnswerText: nonEmptyString(value.coverageAnswerText)
+      ? value.coverageAnswerText.trim()
+      : null,
     coverageTurnId: value.coverageTurnId,
     status: value.status,
     expansionKind,

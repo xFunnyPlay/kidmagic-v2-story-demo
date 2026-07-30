@@ -7,30 +7,37 @@ const SCENARIO = {
   creativeTask: "设计一种能帮助小城照明的作品。",
 };
 
+const INITIAL_V2_STATE = {
+  lastCompletedTurnId: 0,
+  meaningfulTurnCount: 0,
+  stuckStreak: 0,
+  usedDimensions: [],
+  lastDimension: null,
+  lastMove: null,
+};
+
+const INITIAL_HOOK_PROGRESS = {
+  phase: "COVERAGE",
+  activeHookId: null,
+  nextHookId: 1,
+  lastUpdatedTurnId: 0,
+  hooks: [],
+};
+
 function modelDecision(overrides = {}) {
+  const hookSelection = {
+    mode: "NEW_COVERAGE",
+    targetHookId: null,
+    hookType: "FEATURE_REASON",
+    anchor: "儿童作品中的发光屋子",
+    focus: "屋子发光的原因",
+    question: "这个屋子为什么会发光呀？",
+  };
   return {
-    engagement: {
-      status: "ENGAGED",
-      evidence: ["ADDED_NEW_DETAIL"],
-    },
-    storyReadiness: "NEEDS_COVERAGE",
-    nextMove: "ASK_COVERAGE",
-    candidateQuestion: {
-      hookType: "FEATURE_REASON",
-      anchor: "会发光的屋子",
-      purpose: "补充已有特征的原因",
-      question: "这个屋子为什么会发光呀？",
-      quality: {
-        grounded: true,
-        newGap: true,
-        taskRelevant: true,
-        advancesStory: true,
-        phaseAppropriate: true,
-        notAlreadyAnswered: true,
-        notRepeated: true,
-      },
-    },
-    reply: "这个屋子为什么会发光呀？",
+    previousHookOutcome: "NOT_APPLICABLE",
+    nextMove: "ASK_NEW_HOOK",
+    hookSelection,
+    reply: hookSelection.question,
     ...overrides,
   };
 }
@@ -60,7 +67,7 @@ function openAIResponse(decision) {
   );
 }
 
-function guideRequest() {
+function guideRequest(overrides = {}) {
   return new Request("http://localhost/api/guide", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -70,19 +77,37 @@ function guideRequest() {
       scenario: SCENARIO,
       sessionId: "offline-test-session",
       turnId: 1,
-      v2State: {
-        lastCompletedTurnId: 0,
-        meaningfulTurnCount: 0,
-        stuckStreak: 0,
-        usedDimensions: [],
-        lastDimension: null,
-        lastMove: null,
-      },
+      v2State: INITIAL_V2_STATE,
+      hookProgress: INITIAL_HOOK_PROGRESS,
+      ...overrides,
     }),
   });
 }
 
-test("guide route uses one model call and displays only a validated decision", async () => {
+function activeFirstHook() {
+  return {
+    phase: "COVERAGE",
+    activeHookId: "hook-1",
+    nextHookId: 2,
+    lastUpdatedTurnId: 1,
+    hooks: [
+      {
+        id: "hook-1",
+        hookType: "FEATURE_REASON",
+        anchor: "儿童作品中的发光屋子",
+        focus: "屋子发光的原因",
+        coverageQuestion: "这个屋子为什么会发光呀？",
+        coverageTurnId: 1,
+        status: "COVERAGE_ASKED",
+        expansionKind: null,
+        expansionQuestion: null,
+        lastUpdatedTurnId: 1,
+      },
+    ],
+  };
+}
+
+test("purpose: first child turn creates A1 with one model request", async () => {
   const originalFetch = globalThis.fetch;
   const originalEnv = captureEnv();
   const requests = [];
@@ -94,32 +119,26 @@ test("guide route uses one model call and displays only a validated decision", a
 
   try {
     const { POST } = await import(
-      `../src/app/api/guide/route.ts?decision-test=${Date.now()}`
+      `../src/app/api/guide/route.ts?coverage-a1=${Date.now()}`
     );
     const response = await POST(guideRequest());
     assert.equal(response.status, 200);
-    assert.match(
-      response.headers.get("content-type") ?? "",
-      /application\/x-ndjson/,
-    );
-
     const events = parseEvents(await response.text());
-    assert.equal(events[0].type, "meta");
-    assert.equal(events.at(-1).type, "done");
+    const done = events.at(-1);
+
     assert.deepEqual(
       events
         .filter((event) => event.type === "delta")
         .map((event) => event.text),
       ["我听见你的想法了。", "这个屋子为什么会发光呀？"],
     );
-    assert.equal(events.at(-1).decision.nextMove, "ASK_COVERAGE");
-    assert.equal(events.at(-1).debug.decisionStatus, "ok");
-    assert.equal(events.at(-1).debug.decisionReason, "quality_gate_passed");
-    assert.equal(events.at(-1).v2State.lastCompletedTurnId, 1);
-    assert.ok(
-      events.at(-1).debug.firstContentMs <=
-        events.at(-1).debug.modelFirstContentMs,
-    );
+    assert.equal(done.decision.nextMove, "ASK_NEW_HOOK");
+    assert.equal(done.debug.decisionStatus, "ok");
+    assert.equal(done.debug.decisionReason, "new_hook_recorded");
+    assert.equal(done.hookProgress.activeHookId, "hook-1");
+    assert.equal(done.hookProgress.hooks[0].status, "COVERAGE_ASKED");
+    assert.equal(done.v2State.lastCompletedTurnId, 1);
+    assert.ok(done.debug.firstContentMs <= done.debug.modelFirstContentMs);
 
     assert.equal(requests.length, 1);
     const modelBody = JSON.parse(requests[0].init.body);
@@ -127,45 +146,183 @@ test("guide route uses one model call and displays only a validated decision", a
     assert.deepEqual(modelBody.thinking, { type: "disabled" });
     assert.deepEqual(modelBody.response_format, { type: "json_object" });
     assert.equal(modelBody.messages.at(-1).content, "我做了一个会发光的屋子");
-    assert.equal(modelBody.messages.length, 2);
     assert.match(modelBody.messages[0].content, /一座小城每天晚上都会停电/);
-    assert.match(modelBody.messages[0].content, /ASK_COVERAGE/);
-    assert.match(modelBody.messages[0].content, /不要按固定问题数量停止/);
+    assert.match(modelBody.messages[0].content, /只执行第一层 COVERAGE/);
+    assert.match(modelBody.messages[0].content, /不得输出 ASK_EXPANSION/);
   } finally {
     globalThis.fetch = originalFetch;
     restoreTestEnv(originalEnv);
   }
 });
 
-test("an ungrounded model question is rejected and safely falls back", async () => {
+test("purpose: answering A1 resolves A and atomically creates a different B1", async () => {
   const originalFetch = globalThis.fetch;
   const originalEnv = captureEnv();
-  const requests = [];
   setTestEnv();
-  const invalid = modelDecision();
-  invalid.candidateQuestion.anchor = "从未出现的魔法钥匙";
-  globalThis.fetch = async (url, init) => {
-    requests.push({ url: String(url), init });
-    return openAIResponse(invalid);
+  const selection = {
+    mode: "NEW_COVERAGE",
+    targetHookId: null,
+    hookType: "ACTION_PROCESS",
+    anchor: "屋子与小城的关系",
+    focus: "屋子帮助整座小城的方法",
+    question: "这个屋子会怎样帮助整座小城呀？",
   };
+  globalThis.fetch = async () =>
+    openAIResponse(
+      modelDecision({
+        previousHookOutcome: "ANSWERED",
+        hookSelection: selection,
+        reply: selection.question,
+      }),
+    );
 
   try {
     const { POST } = await import(
-      `../src/app/api/guide/route.ts?rejection-test=${Date.now()}`
+      `../src/app/api/guide/route.ts?coverage-b1=${Date.now()}`
+    );
+    const response = await POST(
+      guideRequest({
+        message: "因为屋顶会收集白天的阳光",
+        history: [
+          { role: "user", content: "我做了一个会发光的屋子" },
+          { role: "assistant", content: "这个屋子为什么会发光呀？" },
+        ],
+        turnId: 2,
+        v2State: {
+          ...INITIAL_V2_STATE,
+          lastCompletedTurnId: 1,
+          meaningfulTurnCount: 1,
+          usedDimensions: ["FUNCTION"],
+          lastDimension: "FUNCTION",
+          lastMove: "GUIDE",
+        },
+        hookProgress: activeFirstHook(),
+      }),
+    );
+    const done = parseEvents(await response.text()).at(-1);
+
+    assert.equal(done.debug.decisionStatus, "ok");
+    assert.equal(done.hookProgress.hooks[0].status, "ANSWERED");
+    assert.equal(
+      done.hookProgress.hooks[0].coverageAnswerText,
+      "因为屋顶会收集白天的阳光",
+    );
+    assert.equal(done.hookProgress.hooks[1].id, "hook-2");
+    assert.equal(
+      done.hookProgress.hooks[1].focus,
+      "屋子帮助整座小城的方法",
+    );
+    assert.equal(done.hookProgress.activeHookId, "hook-2");
+  } finally {
+    globalThis.fetch = originalFetch;
+    restoreTestEnv(originalEnv);
+  }
+});
+
+test("purpose: I-don't-know marks A uncertain and switches to B1 without A2", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalEnv = captureEnv();
+  setTestEnv();
+  const selection = {
+    mode: "NEW_COVERAGE",
+    targetHookId: null,
+    hookType: "RELATION_CHANGE",
+    anchor: "作品和小城居民",
+    focus: "居民第一次使用屋子的反应",
+    question: "小城里的人第一次看到它时，会做什么呀？",
+  };
+  globalThis.fetch = async () =>
+    openAIResponse(
+      modelDecision({
+        previousHookOutcome: "UNCERTAIN",
+        hookSelection: selection,
+        reply: selection.question,
+      }),
+    );
+
+  try {
+    const { POST } = await import(
+      `../src/app/api/guide/route.ts?coverage-unknown=${Date.now()}`
+    );
+    const response = await POST(
+      guideRequest({
+        message: "不知道",
+        history: [
+          { role: "user", content: "我做了一个会发光的屋子" },
+          { role: "assistant", content: "这个屋子为什么会发光呀？" },
+        ],
+        turnId: 2,
+        v2State: {
+          ...INITIAL_V2_STATE,
+          lastCompletedTurnId: 1,
+          meaningfulTurnCount: 1,
+          lastMove: "GUIDE",
+        },
+        hookProgress: activeFirstHook(),
+      }),
+    );
+    const events = parseEvents(await response.text());
+    const done = events.at(-1);
+
+    assert.equal(done.hookProgress.hooks[0].status, "UNCERTAIN");
+    assert.equal(done.hookProgress.hooks[1].id, "hook-2");
+    assert.equal(done.hookProgress.activeHookId, "hook-2");
+    assert.equal(
+      events
+        .filter((event) => event.type === "delta")
+        .map((event) => event.text)
+        .includes("这个屋子为什么会发光呀？"),
+      false,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    restoreTestEnv(originalEnv);
+  }
+});
+
+test("purpose: semantic anchor paraphrasing no longer hides a valid question", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalEnv = captureEnv();
+  setTestEnv();
+  const decision = modelDecision();
+  decision.hookSelection.anchor = "模型对儿童作品所做的简短概括";
+  globalThis.fetch = async () => openAIResponse(decision);
+
+  try {
+    const { POST } = await import(
+      `../src/app/api/guide/route.ts?anchor-paraphrase=${Date.now()}`
     );
     const events = parseEvents(await (await POST(guideRequest())).text());
-    const deltas = events
-      .filter((event) => event.type === "delta")
-      .map((event) => event.text);
+    const done = events.at(-1);
 
-    assert.equal(requests.length, 1);
-    assert.equal(events.at(-1).decision, null);
-    assert.equal(events.at(-1).debug.decisionStatus, "quality_rejected");
-    assert.equal(events.at(-1).debug.decisionReason, "anchor_not_grounded");
-    assert.equal(events.at(-1).debug.error, "decision_rejected");
-    assert.equal(deltas[0], "我听见你的想法了。");
-    assert.equal(deltas.includes(invalid.reply), false);
-    assert.equal(deltas.length, 2);
+    assert.equal(done.debug.decisionStatus, "ok");
+    assert.equal(done.decision.reply, decision.reply);
+    assert.equal(done.hookProgress.activeHookId, "hook-1");
+  } finally {
+    globalThis.fetch = originalFetch;
+    restoreTestEnv(originalEnv);
+  }
+});
+
+test("purpose: incomplete model output preserves Coverage progress", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalEnv = captureEnv();
+  setTestEnv();
+  globalThis.fetch = async () =>
+    openAIResponse({ reply: "缺少必要字段" });
+
+  try {
+    const { POST } = await import(
+      `../src/app/api/guide/route.ts?coverage-schema=${Date.now()}`
+    );
+    const events = parseEvents(await (await POST(guideRequest())).text());
+    const done = events.at(-1);
+
+    assert.equal(done.decision, null);
+    assert.equal(done.debug.decisionStatus, "schema_error");
+    assert.equal(done.hookProgress.phase, "COVERAGE");
+    assert.equal(done.hookProgress.activeHookId, null);
+    assert.deepEqual(done.hookProgress.hooks, []);
   } finally {
     globalThis.fetch = originalFetch;
     restoreTestEnv(originalEnv);

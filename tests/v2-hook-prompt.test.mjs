@@ -63,22 +63,23 @@ test("Prompt 提供真实 active hook 的 ID、focus、状态和旧问题", () =
 test("Prompt 明确禁止回答后继续追问为什么的为什么", () => {
   const result = prompt();
   assert.match(result, /禁止把儿童刚给出的原因继续追问成“这个原因又为什么”/);
-  assert.match(result, /默认切换到另一个高价值 focus/);
+  assert.match(result, /必须切换到另一个高价值 focus/);
 });
 
 test("第一次不知道时优先切换其他高价值 coverage hook", () => {
   const result = prompt();
   assert.match(result, /得到 UNCERTAIN 时/);
   assert.match(result, /先用 NEW_COVERAGE 切换过去/);
-  assert.match(result, /不要立即围绕原问题连续追问/);
+  assert.match(result, /不要.*围绕原问题连续追问/);
 });
 
-test("Expansion 只能复用真实 hook ID 和符合条件的状态", () => {
+test("第一阶段明确禁止提前进入 Expansion", () => {
   const result = prompt();
-  assert.match(result, /扩展必须引用真实的已有 hook id/);
-  assert.match(result, /REVISIT_UNCERTAIN 只能用于 UNCERTAIN hook/);
-  assert.match(result, /EXPAND_ANSWERED 只能用于 ANSWERED hook/);
-  assert.match(result, /EXPANSION_ASKED、COMPLETE、CLOSED 的 hook 不得再次提问/);
+  assert.match(result, /只执行第一层 COVERAGE/);
+  assert.match(result, /不得输出 ASK_EXPANSION/);
+  assert.match(result, /ASK_EXPANSION 是后续阶段保留动作/);
+  assert.match(result, /"mode":"NEW_COVERAGE"/);
+  assert.doesNotMatch(result, /"mode":"REVISIT_UNCERTAIN"/);
 });
 
 test("Prompt 不使用固定问题数量或固定清单", () => {
@@ -107,7 +108,7 @@ test("每轮只能问一个问题且禁止抽象类别菜单", () => {
 
 test("AI 提议在儿童采纳前不会成为儿童事实", () => {
   const result = prompt();
-  assert.match(result, /儿童没有明确采纳前，不得把它写成儿童事实/);
+  assert.match(result, /儿童没有明确采纳前.*不能写成儿童事实/);
 });
 
 test("停止和收束均禁止继续提问", () => {
