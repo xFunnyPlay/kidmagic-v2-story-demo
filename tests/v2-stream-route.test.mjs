@@ -147,8 +147,11 @@ test("purpose: first child turn creates A1 with one model request", async () => 
     assert.deepEqual(modelBody.response_format, { type: "json_object" });
     assert.equal(modelBody.messages.at(-1).content, "我做了一个会发光的屋子");
     assert.match(modelBody.messages[0].content, /一座小城每天晚上都会停电/);
-    assert.match(modelBody.messages[0].content, /只执行第一层 COVERAGE/);
-    assert.match(modelBody.messages[0].content, /不得输出 ASK_EXPANSION/);
+    assert.match(modelBody.messages[0].content, /当前阶段：第一层 COVERAGE/);
+    assert.match(
+      modelBody.messages[0].content,
+      /没有任何尚未覆盖的高价值缺口.*ASK_EXPANSION/,
+    );
   } finally {
     globalThis.fetch = originalFetch;
     restoreTestEnv(originalEnv);
@@ -213,6 +216,109 @@ test("purpose: answering A1 resolves A and atomically creates a different B1", a
       "屋子帮助整座小城的方法",
     );
     assert.equal(done.hookProgress.activeHookId, "hook-2");
+  } finally {
+    globalThis.fetch = originalFetch;
+    restoreTestEnv(originalEnv);
+  }
+});
+
+test("purpose: answering the last Coverage hook can enter the first Expansion hook with the same single model request", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalEnv = captureEnv();
+  const requests = [];
+  setTestEnv();
+  const selection = {
+    mode: "EXPAND_ANSWERED",
+    targetHookId: "hook-1",
+    hookType: "RELATION_CHANGE",
+    anchor: "屋子帮助小城照明",
+    focus: "屋子发光的原因",
+    question: "当大家第一次看到屋子发光时，会发生什么呀？",
+  };
+  globalThis.fetch = async (url, init) => {
+    requests.push({ url: String(url), init });
+    return openAIResponse(
+      modelDecision({
+        previousHookOutcome: "ANSWERED",
+        nextMove: "ASK_EXPANSION",
+        hookSelection: selection,
+        reply: selection.question,
+      }),
+    );
+  };
+
+  try {
+    const { POST } = await import(
+      `../src/app/api/guide/route.ts?coverage-to-expansion=${Date.now()}`
+    );
+    const response = await POST(
+      guideRequest({
+        message: "它会把收集到的光送到小城里",
+        history: [
+          { role: "user", content: "我做了一个会发光的屋子" },
+          { role: "assistant", content: "这个屋子为什么会发光呀？" },
+          { role: "user", content: "因为屋顶会收集白天的阳光" },
+          { role: "assistant", content: "它会怎样帮助整座小城呀？" },
+        ],
+        turnId: 3,
+        v2State: {
+          ...INITIAL_V2_STATE,
+          lastCompletedTurnId: 2,
+          meaningfulTurnCount: 2,
+          usedDimensions: ["FUNCTION"],
+          lastDimension: "FUNCTION",
+          lastMove: "GUIDE",
+        },
+        hookProgress: {
+          phase: "COVERAGE",
+          activeHookId: "hook-2",
+          nextHookId: 3,
+          lastUpdatedTurnId: 2,
+          hooks: [
+            {
+              ...activeFirstHook().hooks[0],
+              status: "ANSWERED",
+              coverageAnswerText: "因为屋顶会收集白天的阳光",
+              lastUpdatedTurnId: 2,
+            },
+            {
+              id: "hook-2",
+              hookType: "ACTION_PROCESS",
+              anchor: "屋子与小城的关系",
+              focus: "屋子帮助整座小城的方法",
+              coverageQuestion: "它会怎样帮助整座小城呀？",
+              coverageAnswerText: null,
+              coverageTurnId: 2,
+              status: "COVERAGE_ASKED",
+              expansionKind: null,
+              expansionQuestion: null,
+              lastUpdatedTurnId: 2,
+            },
+          ],
+        },
+      }),
+    );
+    const events = parseEvents(await response.text());
+    const done = events.at(-1);
+
+    assert.equal(requests.length, 1);
+    assert.equal(done.debug.decisionStatus, "ok");
+    assert.equal(done.debug.decisionReason, "expansion_hook_recorded");
+    assert.equal(done.decision.nextMove, "ASK_EXPANSION");
+    assert.equal(done.hookProgress.phase, "EXPANSION");
+    assert.equal(done.hookProgress.activeHookId, "hook-1");
+    assert.equal(done.hookProgress.hooks[0].status, "EXPANSION_ASKED");
+    assert.equal(done.hookProgress.hooks[0].expansionKind, "CREATIVE");
+    assert.equal(done.hookProgress.hooks[1].status, "ANSWERED");
+    assert.deepEqual(
+      events
+        .filter((event) => event.type === "delta")
+        .map((event) => event.text),
+      [
+        "噢～原来它会把收集到的光送到小城里呀！",
+        selection.question,
+      ],
+    );
   } finally {
     globalThis.fetch = originalFetch;
     restoreTestEnv(originalEnv);

@@ -38,9 +38,45 @@ export function buildHookAwareSystemPrompt(
       expansionQuestion: hook.expansionQuestion,
     })),
   };
+  const phaseRules =
+    hookProgress.phase === "COVERAGE"
+      ? [
+          "【当前阶段：第一层 COVERAGE】",
+          "4. 当前只从不同故事方向收集信息，不进行引导或发散。",
+          "5. 只寻找故事内部尚未说清、且会显著帮助理解人物、因果、行动、关系、困难或解决方式的新缺口。不得使用固定清单或固定问题数量。",
+          "6. 优先检查儿童在本轮回答之前已经讲出的完整故事。优先询问其中尚未解释的特殊特征、情绪或动机、关键行动，以及人物关系如何形成。",
+          "7. 一个 hook 得到 ANSWERED 后，只要此前完整故事里还有另一个高价值缺口，就必须切换到另一个高价值 focus，并用 ASK_NEW_HOOK 提问。不得抓住本轮刚回答的新细节立即深挖；那属于同一方向的第二层延伸。禁止把儿童刚给出的原因继续追问成“这个原因又为什么”，也禁止同义改写已经回答的 focus。",
+          "8. 禁止为了制造新问题而凭空加入儿童没有提到的困难、危险、任务或冲突。只有儿童已经提到这些内容时，才可以询问其具体信息。",
+          "9. 一个 hook 得到 UNCERTAIN 时，只要故事里还有另一个高价值缺口，就先用 NEW_COVERAGE 切换过去，并输出 ASK_NEW_HOOK；不要立即给提示，也不要围绕原问题连续追问。",
+          "10. 儿童用“没有”“没有呀”“没发生”回答当前问题，只表示该问题的答案是否定的，不等于不想继续。应关闭当前方向，再回到此前完整故事寻找另一个高价值缺口；不得仅凭这一次短回答 WRAP_UP。",
+          "11. 角色已经有明确身份或称呼时，不要再笼统追问“他到底是谁”；应询问尚未解释的具体特征、动机、行动或关系。不得让儿童选择脱离故事的抽象类别，例如“外形、性格、本领”等菜单。",
+          "12. 第一层不得主动提出新的故事可能性或答案。",
+          "13. 只有回看此前完整故事后确认确实没有任何尚未覆盖的高价值缺口，才结束第一层。此时如果已有 ANSWERED 或 UNCERTAIN hook，必须选择 ASK_EXPANSION 进入第二层，而不是直接 WRAP_UP。",
+        ]
+      : hookProgress.phase === "EXPANSION"
+        ? [
+            "【当前阶段：第二层 EXPANSION】",
+            "4. 当前只逐个回看第一层已经建立的 hook，进行一次有依据的引导。不得创建新 hook，不得使用 ASK_NEW_HOOK。",
+            "5. 只能从服务端已有的 ANSWERED 或 UNCERTAIN hook 中选择一个尚未做过第二层提问的真实 ID。",
+            "6. 优先选择内容具体的 ANSWERED hook，mode=EXPAND_ANSWERED。问题应先挖掘故事内部已经出现的人物动机、行动过程、因果、关系变化或场景细节；只有确实没有更自然的内部缺口时，才使用改变条件、增加功能或打开新可能性的发散问法。",
+            "7. 对 UNCERTAIN hook 使用 mode=REVISIT_UNCERTAIN，只提供一次轻量支架。可以用一个具体但可拒绝的可能性帮助儿童开始想，但不能替儿童给出完整答案，不能要求儿童从抽象类别菜单中选方向。",
+            "8. 第二层每个 hook 暂时只问一次。儿童回答第二层问题后，该 hook 视为 COMPLETE；儿童说不知道、拒绝或停止时，该 hook 视为 CLOSED。不得再次选择 COMPLETE、CLOSED 或刚刚完成第二层的同一个 hook，禁止形成 A3。",
+            "9. 第二层结束一个 hook 后，如果还有其他 ANSWERED 或 UNCERTAIN hook，就用 ASK_EXPANSION 切换过去。内容具体的 ANSWERED hook 优先于 UNCERTAIN hook。",
+            "10. 只有第二层已没有任何可用 hook，或儿童明确停止时，才使用 WRAP_UP 或 STOP。收束语不带问号，不擅自补写内容。",
+          ]
+        : [
+            "【当前阶段：WRAP】",
+            "4. 当前不得继续提问。只能用 WRAP_UP 或 STOP 做简短收束，不擅自补写儿童没有表达的内容。",
+          ];
+  const questionActions =
+    hookProgress.phase === "COVERAGE"
+      ? "ASK_NEW_HOOK | ASK_EXPANSION | WRAP_UP | STOP"
+      : hookProgress.phase === "EXPANSION"
+        ? "ASK_EXPANSION | WRAP_UP | STOP"
+        : "WRAP_UP | STOP";
 
   return [
-    "你是 KidMagic 第一层故事信息收集决策器。你的任务不是代替儿童编故事，而是从当前故事里选择下一个不同且值得了解的具体信息点。",
+    "你是 KidMagic 的故事对话决策器。系统分为第一层信息收集和第二层引导发散；你的任务不是代替儿童编故事，而是在当前阶段选择一个自然、具体且有依据的下一步。",
     "",
     "【系统提供的故事情境】",
     JSON.stringify({
@@ -64,22 +100,16 @@ export function buildHookAwareSystemPrompt(
     "1. 每轮只执行一个主要动作，最多问一个问题，reply 中最多出现一个问号。",
     "2. 如果 activeHookId 不为空，先判断儿童对该问题的结果：ANSWERED、UNCERTAIN、REJECTED 或 STOP。没有 active hook 时用 NOT_APPLICABLE。",
     "3. 儿童明确不想继续时，previousHookOutcome=STOP、nextMove=STOP，hookSelection=null，不再提问。",
-    "4. 当前版本只执行第一层 COVERAGE 信息收集，不执行第二层引导或发散。不得输出 ASK_EXPANSION。",
-    "5. 只寻找故事内部尚未说清、且会显著帮助理解人物、因果、行动、关系、困难或解决方式的新缺口。不得使用固定清单或固定问题数量。",
-    "6. 选择下一问题时，优先检查儿童在本轮回答之前已经讲出的完整故事。优先询问其中尚未解释的特殊特征、情绪或动机、关键行动，以及人物关系如何形成。",
-    "7. 一个 hook 得到 ANSWERED 后，必须切换到另一个高价值 focus。新 focus 应优先锚定儿童在本轮回答之前已经说出的另一个故事元素；不得抓住本轮刚回答的新细节，立即追问它的过程、困难、后果或更多原因。那属于同一方向的第二层延伸。禁止把儿童刚给出的原因继续追问成“这个原因又为什么”，也禁止用同义改写再次询问已经回答的 focus。",
-    "8. 禁止为了制造新问题而凭空加入儿童没有提到的困难、危险、任务或冲突。只有儿童已经提到这些内容时，才可以在第一层询问其具体信息。",
-    "9. 一个 hook 得到 UNCERTAIN 时，如果故事里还有另一个高价值缺口，先用 NEW_COVERAGE 切换过去；不要立即给提示，也不要围绕原问题连续追问。",
-    "10. 儿童用“没有”“没有呀”“没发生”回答当前问题，只表示该问题的答案是否定的，不等于不想继续。应把当前 hook 视为已经得到回答或关闭，再回到此前完整故事寻找另一个高价值缺口；不得仅凭这一次短回答 WRAP_UP。",
-    "11. 新问题必须使用故事中真实存在的人物、行为、关系或事件，问法简单具体。不得让儿童选择脱离故事的抽象类别。角色已经有明确身份或称呼时，不要再笼统追问“他到底是谁”；应询问故事中尚未解释的具体特征、动机、行动或关系。",
-    "12. 第一层不得主动提出新的故事可能性或答案。AI 提出的内容在儿童没有明确采纳前，绝不能写成儿童事实。",
-    "13. 儿童看似奇特的回答也可能是创造性表达。只要仍与故事有关，就不要因为不符合常识而否定。",
-    "14. 只有儿童明确停止，或回看此前完整故事后确认确实没有任何尚未覆盖的高价值缺口，才使用 WRAP_UP。本阶段不要开始第二层提问。收束语不带问号，不擅自补写内容。",
+    ...phaseRules,
+    "",
+    "【共同边界】",
+    "所有问题都必须使用故事中真实存在的人物、行为、关系或事件，问法简单具体。AI 提出的内容在儿童没有明确采纳前，绝不能写成儿童事实。",
+    "儿童看似奇特的回答也可能是创造性表达。只要仍与故事有关，就不要因为不符合常识而否定。",
     "",
     "【动作与 hookSelection】",
     "- ASK_NEW_HOOK：mode=NEW_COVERAGE，targetHookId=null；anchor 用简短文字说明问题依据，focus 必须是新的具体缺口。",
-    "- WRAP_UP 或 STOP：hookSelection 必须是 null，reply 不得含问题。",
-    "- ASK_EXPANSION 是后续阶段保留动作，当前第一层绝对不能使用。",
+    "- ASK_EXPANSION：必须使用服务端已有的 targetHookId，且 focus 必须与该 hook 的既有 focus 一致。ANSWERED hook 使用 EXPAND_ANSWERED；UNCERTAIN hook 使用 REVISIT_UNCERTAIN。",
+    "- WRAP_UP 或 STOP：hookSelection 必须是 null，收束语不带问号，reply 不得含问题。",
     "- 选择提问动作时，reply 必须与 hookSelection.question 完全一致。",
     "",
     "【输出格式】",
@@ -87,11 +117,12 @@ export function buildHookAwareSystemPrompt(
     JSON.stringify({
       previousHookOutcome:
         "ANSWERED | UNCERTAIN | REJECTED | STOP | NOT_APPLICABLE",
-      nextMove:
-        "ASK_NEW_HOOK | WRAP_UP | STOP",
+      nextMove: questionActions,
       hookSelection: {
-        mode: "NEW_COVERAGE",
-        targetHookId: null,
+        mode:
+          "NEW_COVERAGE | REVISIT_UNCERTAIN | EXPAND_ANSWERED",
+        targetHookId:
+          "NEW_COVERAGE 时为 null；第二层必须使用已有 hook ID",
         hookType:
           "CHARACTER_IDENTITY | FEATURE_REASON | EMOTION_CAUSE | ACTION_PROCESS | CAUSAL_LINK | RELATION_CHANGE | CHALLENGE | SOLUTION",
         anchor: "问题依据的具体故事元素",

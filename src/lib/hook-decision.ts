@@ -204,12 +204,6 @@ export function assessHookAwareDecision(
   if (context.hookProgress.phase === "WRAP") {
     return rejected("wrong_phase");
   }
-  if (
-    decision.nextMove === "ASK_EXPANSION" &&
-    context.hookProgress.phase !== "EXPANSION"
-  ) {
-    return rejected("wrong_phase");
-  }
   const targetHook = context.hookProgress.hooks.find(
     (hook) => hook.id === selection.targetHookId,
   );
@@ -353,6 +347,9 @@ function effectiveTargetStatus(
   outcome: PreviousHookOutcome,
 ): StoryHookProgress["status"] {
   if (activeHook?.id !== targetHook.id) return targetHook.status;
+  if (activeHook.status === "EXPANSION_ASKED") {
+    return outcome === "ANSWERED" ? "COMPLETE" : "CLOSED";
+  }
   if (outcome === "ANSWERED") return "ANSWERED";
   if (outcome === "UNCERTAIN") return "UNCERTAIN";
   if (outcome === "REJECTED" || outcome === "STOP") return "CLOSED";

@@ -204,7 +204,7 @@ test("purpose: an uncertain B1 can be revisited only through its real server hoo
   );
 });
 
-test("purpose: Coverage phase rejects an early A2 expansion", () => {
+test("purpose: Coverage may enter A2 only through an eligible completed A1 hook", () => {
   const answered = resolveActiveHook(
     stateWithActiveHook(),
     "ANSWERED",
@@ -232,8 +232,56 @@ test("purpose: Coverage phase rejects an early A2 expansion", () => {
       hookProgress: answered,
     }),
     {
+      accepted: true,
+      reason: "existing_hook_allowed",
+    },
+  );
+});
+
+test("purpose: answering A2 cannot select the same hook again as A3", () => {
+  const answered = resolveActiveHook(
+    stateWithActiveHook(),
+    "ANSWERED",
+    2,
+  ).state;
+  const expansion = startExpansionPhase(answered, 3).state;
+  const asked = {
+    ...expansion,
+    activeHookId: "hook-1",
+    lastUpdatedTurnId: 4,
+    hooks: expansion.hooks.map((hook) => ({
+      ...hook,
+      status: "EXPANSION_ASKED",
+      expansionKind: "CREATIVE",
+      expansionQuestion: "交到朋友以后，他还会一直戴着面具吗？",
+      lastUpdatedTurnId: 4,
+    })),
+  };
+  const decision = {
+    previousHookOutcome: "ANSWERED",
+    nextMove: "ASK_EXPANSION",
+    hookSelection: {
+      mode: "EXPAND_ANSWERED",
+      targetHookId: "hook-1",
+      hookType: "RELATION_CHANGE",
+      anchor: "交到朋友",
+      focus: "蒙面原因",
+      question: "摘下面具以后，他又会做什么呢？",
+    },
+    reply: "摘下面具以后，他又会做什么呢？",
+  };
+  const result = parseHookAwareTurnDecision(JSON.stringify(decision));
+
+  assert.equal(result.status, "ok");
+  assert.deepEqual(
+    assessHookAwareDecision(result.decision, {
+      ...BASE_CONTEXT,
+      childText: "他会摘下面具。",
+      hookProgress: asked,
+    }),
+    {
       accepted: false,
-      reason: "wrong_phase",
+      reason: "target_hook_status_mismatch",
     },
   );
 });

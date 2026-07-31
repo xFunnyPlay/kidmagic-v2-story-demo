@@ -99,13 +99,85 @@ test("角色已有称呼时不再使用笼统身份问题", () => {
   assert.match(result, /尚未解释的具体特征、动机、行动或关系/);
 });
 
-test("第一阶段明确禁止提前进入 Expansion", () => {
+test("第一层有新缺口时继续 Coverage，没有新缺口时才进入 Expansion", () => {
   const result = prompt();
-  assert.match(result, /只执行第一层 COVERAGE/);
-  assert.match(result, /不得输出 ASK_EXPANSION/);
-  assert.match(result, /ASK_EXPANSION 是后续阶段保留动作/);
-  assert.match(result, /"mode":"NEW_COVERAGE"/);
-  assert.doesNotMatch(result, /"mode":"REVISIT_UNCERTAIN"/);
+  assert.match(result, /还有另一个高价值缺口.*ASK_NEW_HOOK/);
+  assert.match(result, /没有任何尚未覆盖的高价值缺口/);
+  assert.match(result, /必须选择 ASK_EXPANSION 进入第二层/);
+  assert.match(result, /当前阶段：第一层 COVERAGE/);
+});
+
+test("第二层优先扩展具体回答，再对不知道的 hook 提供一次轻量支架", () => {
+  const result = prompt({
+    hookProgress: progress({
+      phase: "EXPANSION",
+      activeHookId: null,
+      hooks: [
+        {
+          ...progress().hooks[0],
+          status: "ANSWERED",
+          coverageAnswerText: "旅行者乘着一艘纸船来到小岛。",
+        },
+        {
+          ...progress().hooks[0],
+          id: "hook-2",
+          focus: "小岛移动的原因",
+          status: "UNCERTAIN",
+        },
+      ],
+      nextHookId: 3,
+      lastUpdatedTurnId: 2,
+    }),
+  });
+
+  assert.match(result, /mode=EXPAND_ANSWERED/);
+  assert.match(result, /内容具体的 ANSWERED hook 优先于 UNCERTAIN/);
+  assert.match(result, /mode=REVISIT_UNCERTAIN/);
+  assert.match(result, /只提供一次轻量支架/);
+  assert.match(result, /不得使用 ASK_NEW_HOOK/);
+});
+
+test("第二层每个 hook 只问一次，不会形成 A3", () => {
+  const result = prompt({
+    hookProgress: progress({
+      phase: "EXPANSION",
+      activeHookId: null,
+      hooks: [
+        {
+          ...progress().hooks[0],
+          status: "COMPLETE",
+          expansionKind: "CREATIVE",
+          expansionQuestion: "到了小岛以后，纸船发生了什么变化？",
+        },
+      ],
+      lastUpdatedTurnId: 2,
+    }),
+  });
+
+  assert.match(result, /第二层每个 hook 暂时只问一次/);
+  assert.match(result, /不得再次选择 COMPLETE、CLOSED/);
+  assert.match(result, /禁止形成 A3/);
+});
+
+test("第二层优先故事内部细节，不机械套用假设发散", () => {
+  const result = prompt({
+    hookProgress: progress({
+      phase: "EXPANSION",
+      activeHookId: null,
+      hooks: [
+        {
+          ...progress().hooks[0],
+          status: "ANSWERED",
+          coverageAnswerText: "旅行者乘着一艘纸船来到小岛。",
+        },
+      ],
+      lastUpdatedTurnId: 2,
+    }),
+  });
+
+  assert.match(result, /先挖掘故事内部已经出现的/);
+  assert.match(result, /只有确实没有更自然的内部缺口时/);
+  assert.match(result, /改变条件、增加功能或打开新可能性/);
 });
 
 test("Prompt 不使用固定问题数量或固定清单", () => {
