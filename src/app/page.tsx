@@ -13,6 +13,10 @@ import {
   MAX_SCENARIO_BACKGROUND_CHARS,
   MAX_SCENARIO_TASK_CHARS,
 } from "../lib/story-scenario";
+import {
+  createTypewriterQueue,
+  type TypewriterQueue,
+} from "../lib/typewriter";
 import type {
   ChatMessage,
   GuideRequest,
@@ -58,12 +62,22 @@ export default function Home() {
   const [decision, setDecision] = useState<HookAwareTurnDecision | null>(null);
   const [debug, setDebug] = useState<StreamDebug | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const typewriterRef = useRef<TypewriterQueue | null>(null);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isReplying]);
 
+  useEffect(
+    () => () => {
+      typewriterRef.current?.cancel();
+    },
+    [],
+  );
+
   function handleRestart() {
+    typewriterRef.current?.cancel();
+    typewriterRef.current = null;
     setScenario(null);
     setMessages([]);
     setInput("");
@@ -83,6 +97,8 @@ export default function Home() {
     const creativeTask = draftCreativeTask.trim();
     if (!background || !creativeTask) return;
 
+    typewriterRef.current?.cancel();
+    typewriterRef.current = null;
     setScenario({
       id: createId("scenario"),
       background,
@@ -140,6 +156,13 @@ export default function Home() {
     setDecision(null);
     setDebug(null);
 
+    const typewriter = createTypewriterQueue({
+      onCharacter(character) {
+        appendAssistantText(assistantMessageId, character);
+      },
+    });
+    typewriterRef.current = typewriter;
+
     try {
       const response = await fetch("/api/guide", {
         method: "POST",
@@ -154,6 +177,7 @@ export default function Home() {
       const decoder = new TextDecoder();
       let buffer = "";
       let receivedDone = false;
+      let receivedDeltaCount = 0;
 
       while (true) {
         const { value, done } = await reader.read();
@@ -166,7 +190,13 @@ export default function Home() {
           if (streamEvent.type === "meta") {
             setContract(streamEvent.contract);
           } else if (streamEvent.type === "delta") {
-            appendAssistantText(assistantMessageId, streamEvent.text);
+            typewriter.enqueue(
+              streamEvent.text,
+              receivedDeltaCount === 0
+                ? "acknowledgement"
+                : "continuation",
+            );
+            receivedDeltaCount += 1;
           } else if (streamEvent.type === "done") {
             receivedDone = true;
             setTurnId(streamEvent.turnId);
@@ -181,7 +211,9 @@ export default function Home() {
       }
 
       if (!receivedDone) throw new Error("stream_ended_early");
+      await typewriter.drain();
     } catch {
+      typewriter.cancel();
       replaceAssistantText(
         assistantMessageId,
         "回复暂时没有连上，请再试一次。",
@@ -199,6 +231,9 @@ export default function Home() {
         error: "request_error",
       });
     } finally {
+      if (typewriterRef.current === typewriter) {
+        typewriterRef.current = null;
+      }
       setIsReplying(false);
     }
   }
@@ -326,8 +361,10 @@ export default function Home() {
                         ? styles.assistantMessage
                         : styles.userMessage
                     } ${
-                      message.role === "assistant" && !message.content
-                        ? styles.thinking
+                      message.role === "assistant" &&
+                      message.id === messages.at(-1)?.id &&
+                      isReplying
+                        ? `${styles.thinking} ${styles.typingCursor}`
                         : ""
                     }`}
                   >

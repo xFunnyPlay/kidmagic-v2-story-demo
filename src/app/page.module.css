@@ -130,6 +130,36 @@
   color: #84796d;
 }
 
+.typingCursor::after {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 4px;
+  border-radius: 2px;
+  background: #c37d55;
+  content: "";
+  vertical-align: -0.12em;
+  animation: typing-cursor 720ms steps(1, end) infinite;
+}
+
+@keyframes typing-cursor {
+  0%,
+  48% {
+    opacity: 1;
+  }
+
+  49%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .typingCursor::after {
+    animation: none;
+  }
+}
+
 .setupForm {
   flex: 1;
   display: flex;
