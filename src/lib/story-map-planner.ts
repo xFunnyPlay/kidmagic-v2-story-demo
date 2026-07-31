@@ -124,7 +124,7 @@ export function buildStoryMapPlannerModelRequest(
     messages: [
       {
         role: "system" as const,
-        content: buildStoryMapPlannerPrompt(input),
+        content: buildCompactStoryMapPlannerPrompt(input),
       },
     ],
     response_format: {
@@ -135,8 +135,21 @@ export function buildStoryMapPlannerModelRequest(
     },
     stream: false as const,
     temperature: 0.1,
-    max_completion_tokens: 1800,
+    max_completion_tokens: 900,
   };
+}
+
+export function buildCompactStoryMapPlannerPrompt(
+  input: StoryMapPlannerInput,
+): string {
+  return [
+    buildStoryMapPlannerPrompt(input),
+    "",
+    "【后台紧凑模式】",
+    "为了让后台规划尽快完成，本次 known 必须返回空数组。儿童原话和系统背景由其他状态保存，不需要在输出中复述。",
+    "missing 最多返回 5 项，只保留最值得在后续对话中了解的具体缺口，并按价值从高到低排列。",
+    "数量上限只限制本次模型输出，不限制以后根据儿童新表达向 Story Map 增加有依据的新分支。",
+  ].join("\n");
 }
 
 export function parseStoryMapPlannerOutput(

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import {
+  buildCompactStoryMapPlannerPrompt,
   buildStoryMapPlannerModelRequest,
   buildStoryMapPlannerPrompt,
   parseStoryMapPlannerOutput,
@@ -184,6 +185,19 @@ test("purpose: live evaluator request is one non-streaming JSON call with thinki
   assert.equal(request.thinking.type, "disabled");
   assert.equal(request.stream, false);
   assert.equal(request.temperature, 0.1);
+  assert.equal(request.max_completion_tokens, 900);
+  assert.match(request.messages[0].content, /known 必须返回空数组/);
+  assert.match(request.messages[0].content, /missing 最多返回 5 项/);
+});
+
+test("purpose: compact mode caps one planner response without imposing a dialogue turn limit", () => {
+  const prompt = buildCompactStoryMapPlannerPrompt({
+    childText: "儿童讲出了一个可以继续发展的故事。",
+  });
+
+  assert.match(prompt, /只限制本次模型输出/);
+  assert.match(prompt, /不限制以后.*增加有依据的新分支/);
+  assert.doesNotMatch(prompt, /最多提问 5 次|五轮后停止/);
 });
 
 test("purpose: standalone live evaluator contains one model call and zero SDK retries", () => {
