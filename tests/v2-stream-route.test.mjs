@@ -386,6 +386,97 @@ test("purpose: I-don't-know marks A uncertain and switches to B1 without A2", as
   }
 });
 
+test("purpose: the third consecutive I-don't-know wraps locally without another model question", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalEnv = captureEnv();
+  const requests = [];
+  setTestEnv();
+  globalThis.fetch = async (...args) => {
+    requests.push(args);
+    throw new Error("model_request_must_not_run");
+  };
+
+  try {
+    const { POST } = await import(
+      `../src/app/api/guide/route.ts?third-stuck-wrap=${Date.now()}`
+    );
+    const pendingHook = activeFirstHook();
+    pendingHook.lastUpdatedTurnId = 2;
+    pendingHook.hooks[0].lastUpdatedTurnId = 2;
+    const response = await POST(
+      guideRequest({
+        message: "我还是不知道",
+        turnId: 3,
+        v2State: {
+          ...INITIAL_V2_STATE,
+          lastCompletedTurnId: 2,
+          stuckStreak: 2,
+          lastMove: "SUPPORT_OPTIONS",
+        },
+        hookProgress: pendingHook,
+      }),
+    );
+    const events = parseEvents(await response.text());
+    const done = events.at(-1);
+    const reply = events
+      .filter((event) => event.type === "delta")
+      .map((event) => event.text)
+      .join("");
+
+    assert.equal(requests.length, 0);
+    assert.equal(done.contract.move, "PAUSE");
+    assert.equal(done.decision.nextMove, "WRAP_UP");
+    assert.equal(done.hookProgress.phase, "WRAP");
+    assert.equal(done.hookProgress.activeHookId, null);
+    assert.equal(done.hookProgress.hooks[0].status, "UNCERTAIN");
+    assert.equal(done.debug.decisionStatus, "ok");
+    assert.equal(done.debug.modelFirstContentMs, null);
+    assert.equal(/[?？]/.test(reply), false);
+    assert.match(reply, /故事/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    restoreTestEnv(originalEnv);
+  }
+});
+
+test("purpose: an explicit child stop closes locally without calling the model", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalEnv = captureEnv();
+  const requests = [];
+  setTestEnv();
+  globalThis.fetch = async (...args) => {
+    requests.push(args);
+    throw new Error("model_request_must_not_run");
+  };
+
+  try {
+    const { POST } = await import(
+      `../src/app/api/guide/route.ts?explicit-stop=${Date.now()}`
+    );
+    const response = await POST(
+      guideRequest({
+        message: "我不想继续了",
+      }),
+    );
+    const events = parseEvents(await response.text());
+    const done = events.at(-1);
+    const reply = events
+      .filter((event) => event.type === "delta")
+      .map((event) => event.text)
+      .join("");
+
+    assert.equal(requests.length, 0);
+    assert.equal(done.contract.move, "CLOSE");
+    assert.equal(done.decision.nextMove, "STOP");
+    assert.equal(done.hookProgress.phase, "WRAP");
+    assert.equal(done.debug.decisionStatus, "ok");
+    assert.equal(/[?？]/.test(reply), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+    restoreTestEnv(originalEnv);
+  }
+});
+
 test("purpose: semantic anchor paraphrasing no longer hides a valid question", async () => {
   const originalFetch = globalThis.fetch;
   const originalEnv = captureEnv();

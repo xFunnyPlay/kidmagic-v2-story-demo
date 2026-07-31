@@ -116,6 +116,17 @@ test("explicit stop closes without another question", () => {
   assert.equal(result.contract.questionBudget, 0);
 });
 
+test("a story detail containing '没有了' is not mistaken for a session stop", () => {
+  const result = selectTurnContract(
+    "后来他的魔法没有了",
+    INITIAL_V2_STATE,
+    1,
+  );
+
+  assert.equal(result.contract.move, "GUIDE");
+  assert.equal(result.contract.acknowledgement, "NORMAL");
+});
+
 test("first stuck turn narrows the thinking range", () => {
   const result = selectTurnContract("我不知道", INITIAL_V2_STATE, 1);
 

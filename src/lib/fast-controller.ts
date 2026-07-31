@@ -171,7 +171,7 @@ export function fallbackReplyForContract(contract: TurnContract): string {
     case "SUPPORT_OPTIONS":
       return "可以先试两个临时想法，也可以都不要，再想自己的。";
     case "PAUSE":
-      return "没关系，这个地方可以先不决定。";
+      return "没关系，这个地方可以先不想。我们先把已经想到的故事放在这里。";
     case "GUIDE":
     default:
       return "我听到你的想法了。你希望它接下来带来什么新变化？";
@@ -194,8 +194,9 @@ export function fastAcknowledgementForContract(
       return "好～我先按你刚才的修正来理解。";
     case "SUPPORT_NARROW":
     case "SUPPORT_OPTIONS":
-    case "PAUSE":
       return "没关系～";
+    case "PAUSE":
+      return "没关系～这个地方可以先不想。";
     case "GUIDE":
       return contract.guidance.dimension === "STORY_HOOK"
         ? "哇～我听明白这个故事啦！"
@@ -389,6 +390,10 @@ function looksLikeRichNarrative(text: string): boolean {
 }
 
 function looksLikeStop(text: string): boolean {
+  const standalone = text.replace(/[。！!？?～~\s]+$/g, "");
+  if (standalone === "没有了" || standalone === "没了") {
+    return true;
+  }
   return [
     "我不想继续",
     "我不想说",
@@ -399,7 +404,6 @@ function looksLikeStop(text: string): boolean {
     "就这样吧",
     "我讲完了",
     "故事讲完了",
-    "没有了",
   ].some((phrase) => text.includes(phrase));
 }
 

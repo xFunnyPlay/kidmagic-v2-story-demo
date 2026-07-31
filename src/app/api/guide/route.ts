@@ -202,69 +202,102 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
   let decisionReason: string | null = null;
   let error: string | null = null;
 
-  try {
-    const completion = await client!.chat.completions.create(modelRequest);
-    const content = completion.choices[0]?.message?.content;
-    if (typeof content === "string" && content.trim()) {
-      modelFirstContentMs = elapsedMs(
-        performance.now(),
-        requestReceivedAt,
-      );
-      const parsed = parseHookAwareTurnDecision(content);
-      if (parsed.status === "ok") {
-        const assessment = assessHookAwareDecision(parsed.decision, {
-          childText,
-          history,
-          scenario,
-          hookProgress,
-          explicitStop: selection.contract.move === "CLOSE",
-        });
-        if (assessment.accepted) {
-          const transition = applyHookAwareDecision(
-            hookProgress,
-            parsed.decision,
-            turnId,
+  const localClosingDecision = buildLocalClosingDecision(
+    selection.contract.move,
+    hookProgress,
+  );
+  if (localClosingDecision) {
+    const transition = applyHookAwareDecision(
+      hookProgress,
+      localClosingDecision,
+      turnId,
+      childText,
+    );
+    if (transition.applied) {
+      decision = localClosingDecision;
+      nextHookProgress = transition.state;
+      decisionStatus = "ok";
+      decisionReason = transition.reason;
+      modelContinuation = localClosingDecision.reply;
+    } else {
+      decisionStatus = "quality_rejected";
+      decisionReason = transition.detail
+        ? `${transition.reason}:${transition.detail}`
+        : transition.reason;
+      error = "decision_transition_rejected";
+    }
+  } else {
+    try {
+      const completion = await client!.chat.completions.create(modelRequest);
+      const content = completion.choices[0]?.message?.content;
+      if (typeof content === "string" && content.trim()) {
+        modelFirstContentMs = elapsedMs(
+          performance.now(),
+          requestReceivedAt,
+        );
+        const parsed = parseHookAwareTurnDecision(content);
+        if (parsed.status === "ok") {
+          const assessment = assessHookAwareDecision(parsed.decision, {
             childText,
-          );
-          if (transition.applied) {
-            decision = parsed.decision;
-            nextHookProgress = transition.state;
-            decisionStatus = "ok";
-            decisionReason = transition.reason;
-            modelContinuation = decision.reply;
+            history,
+            scenario,
+            hookProgress,
+            explicitStop: false,
+          });
+          if (assessment.accepted) {
+            const transition = applyHookAwareDecision(
+              hookProgress,
+              parsed.decision,
+              turnId,
+              childText,
+            );
+            if (transition.applied) {
+              decision = parsed.decision;
+              nextHookProgress = transition.state;
+              decisionStatus = "ok";
+              decisionReason = transition.reason;
+              modelContinuation = decision.reply;
+            } else {
+              decisionStatus = "quality_rejected";
+              decisionReason = transition.detail
+                ? `${transition.reason}:${transition.detail}`
+                : transition.reason;
+              error = "decision_transition_rejected";
+            }
           } else {
             decisionStatus = "quality_rejected";
-            decisionReason = transition.detail
-              ? `${transition.reason}:${transition.detail}`
-              : transition.reason;
-            error = "decision_transition_rejected";
+            decisionReason = assessment.reason;
+            error = "decision_rejected";
           }
         } else {
-          decisionStatus = "quality_rejected";
-          decisionReason = assessment.reason;
-          error = "decision_rejected";
+          decisionStatus = parsed.status;
+          decisionReason = parsed.issues[0] ?? null;
+          error = parsed.status;
         }
       } else {
-        decisionStatus = parsed.status;
-        decisionReason = parsed.issues[0] ?? null;
-        error = parsed.status;
+        decisionStatus = "parse_error";
+        decisionReason = "empty_model_content";
+        error = "empty_model_reply";
       }
-    } else {
-      decisionStatus = "parse_error";
-      decisionReason = "empty_model_content";
-      error = "empty_model_reply";
+      if (modelContinuation) {
+        enqueueEvent(controller, encoder, {
+          type: "delta",
+          text: modelContinuation,
+        });
+      }
+    } catch (cause) {
+      decisionStatus = "upstream_error";
+      decisionReason = "upstream_api_error";
+      error = "upstream_api_error";
+      console.error("[guide-v2] upstream request failed", safeError(cause));
     }
-    if (modelContinuation) {
-      enqueueEvent(controller, encoder, {
-        type: "delta",
-        text: modelContinuation,
-      });
-    }
-  } catch (cause) {
-    decisionStatus = "upstream_error";
-    decisionReason = "upstream_api_error";
-    error = "upstream_api_error";
-    console.error("[guide-v2] upstream request failed", safeError(cause));
+  }
+
+  if (localClosingDecision && modelContinuation) {
+    enqueueEvent(controller, encoder, {
+      type: "delta",
+      text: modelContinuation,
+    });
   }
 
   if (!modelContinuation.trim()) {
@@ -314,11 +347,39 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
   });
 }
 
+function buildLocalClosingDecision(
+  move: ReturnType<typeof selectTurnContract>["contract"]["move"],
+  hookProgress: HookProgressState,
+): HookAwareTurnDecision | null {
+  if (move === "CLOSE") {
+    return {
+      previousHookOutcome: "STOP",
+      nextMove: "STOP",
+      hookSelection: null,
+      reply: "我们先讲到这里。",
+    };
+  }
+  if (move === "PAUSE") {
+    return {
+      previousHookOutcome: hookProgress.activeHookId
+        ? "UNCERTAIN"
+        : "NOT_APPLICABLE",
+      nextMove: "WRAP_UP",
+      hookSelection: null,
+      reply: "我已经把我们想到的故事记下来啦。",
+    };
+  }
+  return null;
+}
+
 function safeCoverageFallback(
   contract: ReturnType<typeof selectTurnContract>["contract"],
 ): string {
   if (contract.move === "CLOSE") {
     return "我们先讲到这里。";
+  }
+  if (contract.move === "PAUSE") {
+    return "这个地方可以先不想。我们先把已经想到的故事放在这里。";
   }
   if (contract.acknowledgement === "CORRECTION") {
     return "我会按你刚才的新说法来理解。你可以接着讲。";

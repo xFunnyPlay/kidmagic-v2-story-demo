@@ -102,6 +102,7 @@ export type HookDecisionAssessment =
         | "target_hook_status_mismatch"
         | "target_hook_focus_mismatch"
         | "coverage_ready_for_expansion"
+        | "expansion_hook_remaining"
         | "question_repeated";
     };
 
@@ -189,6 +190,16 @@ export function assessHookAwareDecision(
     ) {
       return rejected("coverage_ready_for_expansion");
     }
+    if (
+      context.hookProgress.phase === "EXPANSION" &&
+      hasEligibleExpansionHook(
+        context.hookProgress.hooks,
+        activeHook,
+        decision.previousHookOutcome,
+      )
+    ) {
+      return rejected("expansion_hook_remaining");
+    }
     return {
       accepted: true,
       reason: "non_question_allowed",
@@ -256,6 +267,17 @@ export function assessHookAwareDecision(
     accepted: true,
     reason: "existing_hook_allowed",
   };
+}
+
+function hasEligibleExpansionHook(
+  hooks: StoryHookProgress[],
+  activeHook: StoryHookProgress | undefined,
+  outcome: PreviousHookOutcome,
+): boolean {
+  return hooks.some((hook) => {
+    const status = effectiveTargetStatus(hook, activeHook, outcome);
+    return status === "ANSWERED" || status === "UNCERTAIN";
+  });
 }
 
 function validateDecisionSchema(value: unknown): string[] {

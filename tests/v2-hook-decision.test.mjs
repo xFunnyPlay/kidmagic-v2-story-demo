@@ -514,6 +514,74 @@ test("purpose: an answered hook may be selected for a distinct creative expansio
   );
 });
 
+test("purpose: Expansion cannot wrap while an unused story hook remains", () => {
+  const answered = resolveActiveHook(
+    stateWithActiveHook(),
+    "ANSWERED",
+    2,
+  ).state;
+  const expansion = startExpansionPhase(answered, 3).state;
+  const decision = {
+    previousHookOutcome: "NOT_APPLICABLE",
+    nextMove: "WRAP_UP",
+    hookSelection: null,
+    reply: "我已经把故事记下来啦。",
+  };
+  const result = parseHookAwareTurnDecision(JSON.stringify(decision));
+  assert.equal(result.status, "ok");
+
+  assert.deepEqual(
+    assessHookAwareDecision(result.decision, {
+      ...BASE_CONTEXT,
+      hookProgress: expansion,
+    }),
+    {
+      accepted: false,
+      reason: "expansion_hook_remaining",
+    },
+  );
+});
+
+test("purpose: Expansion may wrap after the final second-layer answer", () => {
+  const answered = resolveActiveHook(
+    stateWithActiveHook(),
+    "ANSWERED",
+    2,
+  ).state;
+  const expansion = startExpansionPhase(answered, 3).state;
+  const asked = {
+    ...expansion,
+    activeHookId: "hook-1",
+    lastUpdatedTurnId: 4,
+    hooks: expansion.hooks.map((hook) => ({
+      ...hook,
+      status: "EXPANSION_ASKED",
+      expansionKind: "CREATIVE",
+      expansionQuestion: "亮亮知道面罩的原因后，是怎么回应他的呀？",
+      lastUpdatedTurnId: 4,
+    })),
+  };
+  const decision = {
+    previousHookOutcome: "ANSWERED",
+    nextMove: "WRAP_UP",
+    hookSelection: null,
+    reply: "我已经把故事记下来啦。",
+  };
+  const result = parseHookAwareTurnDecision(JSON.stringify(decision));
+  assert.equal(result.status, "ok");
+
+  assert.deepEqual(
+    assessHookAwareDecision(result.decision, {
+      ...BASE_CONTEXT,
+      hookProgress: asked,
+    }),
+    {
+      accepted: true,
+      reason: "non_question_allowed",
+    },
+  );
+});
+
 test("purpose: explicit stop requires STOP and contains no hidden question", () => {
   const decision = {
     previousHookOutcome: "STOP",
