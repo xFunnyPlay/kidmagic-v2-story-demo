@@ -185,22 +185,73 @@ export function fastAcknowledgementForContract(
     contract.acknowledgement === "CORRECTION" &&
     contract.guidance.enabled
   ) {
-    return "好，以你刚说的新设定为准。";
+    return "噢～好，以你刚说的新设定为准！";
   }
   switch (contract.move) {
     case "CLOSE":
-      return "好。";
+      return "好～";
     case "REVISE":
-      return "好，我先按你刚才的修正来理解。";
+      return "好～我先按你刚才的修正来理解。";
     case "SUPPORT_NARROW":
     case "SUPPORT_OPTIONS":
     case "PAUSE":
-      return "没关系。";
+      return "没关系～";
     case "GUIDE":
       return contract.guidance.dimension === "STORY_HOOK"
-        ? "我听懂这个故事了。"
-        : "我听见你的想法了。";
+        ? "哇～我听明白这个故事啦！"
+        : naturalAcknowledgementForChildText(contract.anchor);
   }
+}
+
+function naturalAcknowledgementForChildText(childText: string): string {
+  const text = childText
+    .trim()
+    .replace(/[。！？!?～~]+$/g, "")
+    .replace(/[呀啊呢啦]+$/g, "")
+    .trim();
+
+  if (!text) return "噢～我明白啦！";
+  if (/^(没有|没发生|没遇到|没有遇到)$/.test(text)) {
+    return "噢～原来没有呀！";
+  }
+  if (/^(是|是的|对|对的|嗯|嗯嗯|好|好的)$/.test(text)) {
+    return "噢～原来是这样呀！";
+  }
+  if (
+    text.length > 22 ||
+    /[，,；;：:]/.test(text) ||
+    /[？?]/.test(childText) ||
+    /^(我|我的|我们|我们的)/.test(text)
+  ) {
+    return genericAcknowledgement(text);
+  }
+  if (text.startsWith("因为")) {
+    return `噢～原来是${text}呀！`;
+  }
+  if (text.startsWith("是因为")) {
+    return `噢～原来${text}呀！`;
+  }
+  if (
+    text.endsWith("的") ||
+    text.endsWith("来的") ||
+    /^(坐|乘|用|从|在)/.test(text)
+  ) {
+    return `噢～原来是${text}呀！`;
+  }
+  return `噢～原来${text}呀！`;
+}
+
+function genericAcknowledgement(text: string): string {
+  const options = [
+    "噢～我明白你的想法啦！",
+    "嗯嗯～我跟上你的故事啦！",
+    "好呀～我听明白啦！",
+  ];
+  const index = [...text].reduce(
+    (total, character) => total + (character.codePointAt(0) ?? 0),
+    0,
+  ) % options.length;
+  return options[index];
 }
 
 export function fallbackContinuationForContract(

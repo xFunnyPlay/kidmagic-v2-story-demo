@@ -130,7 +130,7 @@ test("purpose: first child turn creates A1 with one model request", async () => 
       events
         .filter((event) => event.type === "delta")
         .map((event) => event.text),
-      ["我听见你的想法了。", "这个屋子为什么会发光呀？"],
+      ["嗯嗯～我跟上你的故事啦！", "这个屋子为什么会发光呀？"],
     );
     assert.equal(done.decision.nextMove, "ASK_NEW_HOOK");
     assert.equal(done.debug.decisionStatus, "ok");

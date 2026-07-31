@@ -251,10 +251,59 @@ test("fast acknowledgement stays local while the model returns one decision", ()
   const acknowledgement = fastAcknowledgementForContract(result.contract);
   const prompt = buildV2SystemPrompt(result.contract, TEST_SCENARIO);
 
-  assert.equal(acknowledgement, "我听懂这个故事了。");
+  assert.equal(acknowledgement, "哇～我听明白这个故事啦！");
   assert.match(prompt, /页面已经先显示/);
   assert.match(prompt, /不要重复页面已经显示的承接句/);
   assert.match(prompt, /输出严格 JSON/);
+});
+
+test("a short causal answer gets a warm exact reflection without a new fact", () => {
+  const result = selectTurnContract(
+    "因为他觉得自己丑",
+    INITIAL_V2_STATE,
+    1,
+  );
+
+  assert.equal(
+    fastAcknowledgementForContract(result.contract),
+    "噢～原来是因为他觉得自己丑呀！",
+  );
+});
+
+test("a short action answer gets a brief natural reflection", () => {
+  const result = selectTurnContract(
+    "坐火箭来的",
+    INITIAL_V2_STATE,
+    1,
+  );
+
+  assert.equal(
+    fastAcknowledgementForContract(result.contract),
+    "噢～原来是坐火箭来的呀！",
+  );
+});
+
+test("a local negative answer is acknowledged without sounding like session stop", () => {
+  const result = selectTurnContract("没有", INITIAL_V2_STATE, 1);
+
+  assert.equal(
+    fastAcknowledgementForContract(result.contract),
+    "噢～原来没有呀！",
+  );
+  assert.equal(result.contract.move, "GUIDE");
+});
+
+test("long or first-person input is not copied back as the assistant's own claim", () => {
+  const result = selectTurnContract(
+    "我做了一座会飞的小屋，它每天带我去不同的地方旅行",
+    INITIAL_V2_STATE,
+    1,
+  );
+  const acknowledgement = fastAcknowledgementForContract(result.contract);
+
+  assert.doesNotMatch(acknowledgement, /我做了一座/);
+  assert.match(acknowledgement, /[～！]/);
+  assert.doesNotMatch(acknowledgement, /[？?]/);
 });
 
 test("scenario background and task stay explicitly separate from child content", () => {
