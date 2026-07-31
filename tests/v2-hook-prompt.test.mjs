@@ -159,7 +159,7 @@ test("第二层每个 hook 只问一次，不会形成 A3", () => {
   assert.match(result, /禁止形成 A3/);
 });
 
-test("第二层优先故事内部细节，不机械套用假设发散", () => {
+test("第二层答案必须能直接进入最终故事或视频画面", () => {
   const result = prompt({
     hookProgress: progress({
       phase: "EXPANSION",
@@ -175,9 +175,74 @@ test("第二层优先故事内部细节，不机械套用假设发散", () => {
     }),
   });
 
-  assert.match(result, /先挖掘故事内部已经出现的/);
-  assert.match(result, /只有确实没有更自然的内部缺口时/);
-  assert.match(result, /改变条件、增加功能或打开新可能性/);
+  assert.match(result, /直接用于最后的故事整理或视频画面/);
+  assert.match(result, /直接延伸该 hook 的 coverageQuestion 和 coverageAnswerText/);
+  assert.match(result, /回答应当能直接接在当前故事中/);
+  assert.match(result, /不改变儿童已经建立的核心情节/);
+});
+
+test("第二层不凭空制造冲突、人物或假设支线", () => {
+  const result = prompt({
+    hookProgress: progress({
+      phase: "EXPANSION",
+      activeHookId: null,
+      hooks: [
+        {
+          ...progress().hooks[0],
+          status: "ANSWERED",
+          coverageAnswerText: "旅行者乘着一艘纸船来到小岛。",
+        },
+      ],
+      lastUpdatedTurnId: 2,
+    }),
+  });
+
+  assert.match(result, /不得凭空增加儿童没有提到的冲突、危险、任务、新人物或世界规则/);
+  assert.match(result, /不得用“如果有一天……”/);
+  assert.match(result, /开启另一条假设支线.*不合格/);
+});
+
+test("第二层只补过程、反应、关系瞬间或场景细节", () => {
+  const result = prompt({
+    hookProgress: progress({
+      phase: "EXPANSION",
+      activeHookId: null,
+      hooks: [
+        {
+          ...progress().hooks[0],
+          status: "ANSWERED",
+          coverageAnswerText: "旅行者乘着一艘纸船来到小岛。",
+        },
+      ],
+      lastUpdatedTurnId: 2,
+    }),
+  });
+
+  assert.match(result, /事情发生的具体过程/);
+  assert.match(result, /人物当时的反应或感受/);
+  assert.match(result, /关系形成或变化的具体瞬间/);
+  assert.match(result, /能够呈现在画面中的场景细节/);
+});
+
+test("不知道的 hook 只得到紧贴原问题且不进入儿童事实的支架", () => {
+  const result = prompt({
+    hookProgress: progress({
+      phase: "EXPANSION",
+      activeHookId: null,
+      hooks: [
+        {
+          ...progress().hooks[0],
+          status: "UNCERTAIN",
+        },
+      ],
+      lastUpdatedTurnId: 2,
+    }),
+  });
+
+  assert.match(result, /只提供一次轻量支架/);
+  assert.match(result, /只围绕第一层原问题/);
+  assert.match(result, /最多两个紧贴原问题的简单可能性/);
+  assert.match(result, /不能把建议写成儿童事实/);
 });
 
 test("Prompt 不使用固定问题数量或固定清单", () => {

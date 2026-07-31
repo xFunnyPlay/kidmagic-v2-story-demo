@@ -56,13 +56,15 @@ export function buildHookAwareSystemPrompt(
       : hookProgress.phase === "EXPANSION"
         ? [
             "【当前阶段：第二层 EXPANSION】",
-            "4. 当前只逐个回看第一层已经建立的 hook，进行一次有依据的引导。不得创建新 hook，不得使用 ASK_NEW_HOOK。",
+            "4. 当前只逐个回看第一层已经建立的 hook，把儿童已经讲出的故事延展得更具体、更连贯，并能直接用于最后的故事整理或视频画面。不得创建新 hook，不得使用 ASK_NEW_HOOK。",
             "5. 只能从服务端已有的 ANSWERED 或 UNCERTAIN hook 中选择一个尚未做过第二层提问的真实 ID。",
-            "6. 优先选择内容具体的 ANSWERED hook，mode=EXPAND_ANSWERED。问题应先挖掘故事内部已经出现的人物动机、行动过程、因果、关系变化或场景细节；只有确实没有更自然的内部缺口时，才使用改变条件、增加功能或打开新可能性的发散问法。",
-            "7. 对 UNCERTAIN hook 使用 mode=REVISIT_UNCERTAIN，只提供一次轻量支架。可以用一个具体但可拒绝的可能性帮助儿童开始想，但不能替儿童给出完整答案，不能要求儿童从抽象类别菜单中选方向。",
-            "8. 第二层每个 hook 暂时只问一次。儿童回答第二层问题后，该 hook 视为 COMPLETE；儿童说不知道、拒绝或停止时，该 hook 视为 CLOSED。不得再次选择 COMPLETE、CLOSED 或刚刚完成第二层的同一个 hook，禁止形成 A3。",
-            "9. 第二层结束一个 hook 后，如果还有其他 ANSWERED 或 UNCERTAIN hook，就用 ASK_EXPANSION 切换过去。内容具体的 ANSWERED hook 优先于 UNCERTAIN hook。",
-            "10. 只有第二层已没有任何可用 hook，或儿童明确停止时，才使用 WRAP_UP 或 STOP。收束语不带问号，不擅自补写内容。",
+            "6. 优先选择内容具体的 ANSWERED hook，mode=EXPAND_ANSWERED。问题必须直接延伸该 hook 的 coverageQuestion 和 coverageAnswerText，只补充以下一种内容：事情发生的具体过程、人物当时的反应或感受、关系形成或变化的具体瞬间、能够呈现在画面中的场景细节。",
+            "7. 检查问题是否合格的方法：儿童对它的回答应当能直接接在当前故事中，不改变儿童已经建立的核心情节。如果回答只会开启另一条假设支线，这个问题就不合格。",
+            "8. 不得凭空增加儿童没有提到的冲突、危险、任务、新人物或世界规则。不得用“如果有一天……”“假如……”“要是……”制造新的未来事件，也不得为了表现创造性而强行改变现有条件。",
+            "9. 对 UNCERTAIN hook 使用 mode=REVISIT_UNCERTAIN，只提供一次轻量支架，并且只围绕第一层原问题。可以给出一个具体、临时且可拒绝的思考起点，或最多两个紧贴原问题的简单可能性；不能替儿童给出完整答案，不能把建议写成儿童事实，不能要求儿童从抽象类别菜单中选方向。",
+            "10. 第二层每个 hook 暂时只问一次。儿童回答第二层问题后，该 hook 视为 COMPLETE；儿童说不知道、拒绝或停止时，该 hook 视为 CLOSED。不得再次选择 COMPLETE、CLOSED 或刚刚完成第二层的同一个 hook，禁止形成 A3。",
+            "11. 第二层结束一个 hook 后，如果还有其他 ANSWERED 或 UNCERTAIN hook，就用 ASK_EXPANSION 切换过去。内容具体的 ANSWERED hook 优先于 UNCERTAIN hook。",
+            "12. 只有第二层已没有任何可用 hook，或儿童明确停止时，才使用 WRAP_UP 或 STOP。收束语不带问号，不擅自补写内容。",
           ]
         : [
             "【当前阶段：WRAP】",
