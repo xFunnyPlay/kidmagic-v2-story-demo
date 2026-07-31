@@ -4,8 +4,10 @@ import test from "node:test";
 import {
   CREATIVE_DIMENSION_ORDER,
   INITIAL_V2_STATE,
+  MAX_DIALOGUE_TURNS,
   fastAcknowledgementForContract,
   normalizeV2State,
+  participationStatusForState,
   selectTurnContract,
 } from "../src/lib/fast-controller.ts";
 import {
@@ -185,6 +187,73 @@ test("new child content after being stuck resumes guidance and clears streak", (
   assert.equal(result.contract.move, "GUIDE");
   assert.equal(result.contract.guidance.enabled, true);
   assert.equal(result.nextState.stuckStreak, 0);
+});
+
+test("participation status uses observable turn signals instead of an interest score", () => {
+  assert.equal(participationStatusForState(INITIAL_V2_STATE), "ENGAGED");
+  assert.equal(
+    participationStatusForState({
+      ...INITIAL_V2_STATE,
+      stuckStreak: 1,
+      lastMove: "SUPPORT_NARROW",
+    }),
+    "UNCERTAIN",
+  );
+  assert.equal(
+    participationStatusForState({
+      ...INITIAL_V2_STATE,
+      stuckStreak: 2,
+      lastMove: "SUPPORT_OPTIONS",
+    }),
+    "DISENGAGING",
+  );
+  assert.equal(
+    participationStatusForState({
+      ...INITIAL_V2_STATE,
+      stuckStreak: 3,
+      lastMove: "PAUSE",
+    }),
+    "STOPPED",
+  );
+});
+
+test("turn thirteen may continue but turn fourteen is a hard safety ceiling", () => {
+  const turnThirteen = selectTurnContract(
+    "他们后来一起修好了飞船",
+    {
+      ...INITIAL_V2_STATE,
+      lastCompletedTurnId: MAX_DIALOGUE_TURNS - 2,
+    },
+    MAX_DIALOGUE_TURNS - 1,
+  );
+  assert.equal(turnThirteen.contract.move, "GUIDE");
+
+  const turnFourteen = selectTurnContract(
+    "他们后来一起修好了飞船",
+    turnThirteen.nextState,
+    MAX_DIALOGUE_TURNS,
+  );
+  assert.equal(turnFourteen.contract.move, "PAUSE");
+  assert.equal(turnFourteen.contract.reason, "maximum_turns_reached");
+  assert.equal(turnFourteen.contract.questionBudget, 0);
+  assert.equal(
+    participationStatusForState(turnFourteen.nextState),
+    "STOPPED",
+  );
+});
+
+test("an explicit child stop still outranks the maximum-turn boundary", () => {
+  const result = selectTurnContract(
+    "我不想继续了",
+    {
+      ...INITIAL_V2_STATE,
+      lastCompletedTurnId: MAX_DIALOGUE_TURNS - 1,
+    },
+    MAX_DIALOGUE_TURNS,
+  );
+
+  assert.equal(result.contract.move, "CLOSE");
+  assert.equal(result.contract.reason, "child_stop_or_finish");
 });
 
 test("stale or duplicate turn cannot overwrite newer state", () => {

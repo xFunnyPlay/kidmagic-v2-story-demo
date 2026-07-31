@@ -477,6 +477,60 @@ test("purpose: an explicit child stop closes locally without calling the model",
   }
 });
 
+test("purpose: turn fourteen wraps locally after accepting the final child detail", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalEnv = captureEnv();
+  const requests = [];
+  setTestEnv();
+  globalThis.fetch = async (...args) => {
+    requests.push(args);
+    throw new Error("model_request_must_not_run");
+  };
+
+  try {
+    const { POST } = await import(
+      `../src/app/api/guide/route.ts?maximum-turn-wrap=${Date.now()}`
+    );
+    const pendingHook = activeFirstHook();
+    pendingHook.lastUpdatedTurnId = 13;
+    pendingHook.hooks[0].lastUpdatedTurnId = 13;
+    const response = await POST(
+      guideRequest({
+        message: "他们后来一起修好了飞船",
+        turnId: 14,
+        v2State: {
+          ...INITIAL_V2_STATE,
+          lastCompletedTurnId: 13,
+          meaningfulTurnCount: 13,
+          lastMove: "GUIDE",
+        },
+        hookProgress: pendingHook,
+      }),
+    );
+    const events = parseEvents(await response.text());
+    const done = events.at(-1);
+    const reply = events
+      .filter((event) => event.type === "delta")
+      .map((event) => event.text)
+      .join("");
+
+    assert.equal(requests.length, 0);
+    assert.equal(done.contract.reason, "maximum_turns_reached");
+    assert.equal(done.decision.nextMove, "WRAP_UP");
+    assert.equal(done.hookProgress.phase, "WRAP");
+    assert.equal(done.hookProgress.hooks[0].status, "ANSWERED");
+    assert.equal(
+      done.hookProgress.hooks[0].coverageAnswerText,
+      "他们后来一起修好了飞船",
+    );
+    assert.equal(/[?？]/.test(reply), false);
+    assert.match(reply, /整理到这里/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    restoreTestEnv(originalEnv);
+  }
+});
+
 test("purpose: semantic anchor paraphrasing no longer hides a valid question", async () => {
   const originalFetch = globalThis.fetch;
   const originalEnv = captureEnv();

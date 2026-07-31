@@ -7,7 +7,11 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from "react";
-import { INITIAL_V2_STATE } from "../lib/fast-controller";
+import {
+  INITIAL_V2_STATE,
+  MAX_DIALOGUE_TURNS,
+  participationStatusForState,
+} from "../lib/fast-controller";
 import { INITIAL_HOOK_PROGRESS_STATE } from "../lib/hook-progress";
 import {
   MAX_SCENARIO_BACKGROUND_CHARS,
@@ -63,6 +67,7 @@ export default function Home() {
   const [debug, setDebug] = useState<StreamDebug | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const typewriterRef = useRef<TypewriterQueue | null>(null);
+  const conversationStopped = hookProgress.phase === "WRAP";
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -120,7 +125,7 @@ export default function Home() {
     event.preventDefault();
 
     const content = input.trim();
-    if (!content || isReplying || !scenario) return;
+    if (!content || isReplying || !scenario || conversationStopped) return;
 
     const activeSessionId = sessionId || globalThis.crypto.randomUUID();
     const nextTurnId = turnId + 1;
@@ -418,6 +423,10 @@ export default function Home() {
                   ))}
                 </ul>
                 <p>stuckStreak: {v2State.stuckStreak}</p>
+                <p>
+                  participationStatus: {participationStatusForState(v2State)}
+                </p>
+                <p>maximumTurns: {MAX_DIALOGUE_TURNS}</p>
                 <p>firstContentMs: {debug?.firstContentMs ?? "none"}</p>
                 <p>
                   modelFirstContentMs:{" "}
@@ -449,19 +458,27 @@ export default function Home() {
               <textarea
                 aria-label="输入作品介绍"
                 className={styles.input}
-                disabled={isReplying}
+                disabled={isReplying || conversationStopped}
                 onChange={(event) => setInput(event.target.value)}
                 onKeyDown={handleInputKeyDown}
-                placeholder="输入你想说的话"
+                placeholder={
+                  conversationStopped
+                    ? "这次故事已完成，可以点击重新开始"
+                    : "输入你想说的话"
+                }
                 rows={2}
                 value={input}
               />
               <button
                 className={styles.button}
-                disabled={isReplying || !input.trim()}
+                disabled={isReplying || conversationStopped || !input.trim()}
                 type="submit"
               >
-                {isReplying ? "回复中" : "发送"}
+                {isReplying
+                  ? "回复中"
+                  : conversationStopped
+                    ? "已完成"
+                    : "发送"}
               </button>
             </form>
           </>

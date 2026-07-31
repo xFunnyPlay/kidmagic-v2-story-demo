@@ -203,7 +203,7 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
   let error: string | null = null;
 
   const localClosingDecision = buildLocalClosingDecision(
-    selection.contract.move,
+    selection.contract,
     hookProgress,
   );
   if (localClosingDecision) {
@@ -348,10 +348,10 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
 }
 
 function buildLocalClosingDecision(
-  move: ReturnType<typeof selectTurnContract>["contract"]["move"],
+  contract: ReturnType<typeof selectTurnContract>["contract"],
   hookProgress: HookProgressState,
 ): HookAwareTurnDecision | null {
-  if (move === "CLOSE") {
+  if (contract.move === "CLOSE") {
     return {
       previousHookOutcome: "STOP",
       nextMove: "STOP",
@@ -359,14 +359,22 @@ function buildLocalClosingDecision(
       reply: "我们先讲到这里。",
     };
   }
-  if (move === "PAUSE") {
+  if (contract.move === "PAUSE") {
+    const activeOutcome =
+      contract.reason === "maximum_turns_reached" &&
+      contract.acknowledgement !== "STUCK"
+        ? "ANSWERED"
+        : "UNCERTAIN";
     return {
       previousHookOutcome: hookProgress.activeHookId
-        ? "UNCERTAIN"
+        ? activeOutcome
         : "NOT_APPLICABLE",
       nextMove: "WRAP_UP",
       hookSelection: null,
-      reply: "我已经把我们想到的故事记下来啦。",
+      reply:
+        contract.reason === "maximum_turns_reached"
+          ? "我们已经有一个很完整的故事啦，我先把它整理到这里。"
+          : "我已经把我们想到的故事记下来啦。",
     };
   }
   return null;
@@ -379,6 +387,9 @@ function safeCoverageFallback(
     return "我们先讲到这里。";
   }
   if (contract.move === "PAUSE") {
+    if (contract.reason === "maximum_turns_reached") {
+      return "我们已经有一个很完整的故事啦，我先把它整理到这里。";
+    }
     return "这个地方可以先不想。我们先把已经想到的故事放在这里。";
   }
   if (contract.acknowledgement === "CORRECTION") {
