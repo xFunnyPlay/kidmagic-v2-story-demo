@@ -1,0 +1,265 @@
+[
+  {
+    "id": "moon_friend_story",
+    "purpose": "A variable system background and the child's story remain separate while real story gaps are prioritized.",
+    "systemContext": "星星亮亮住在月球上，他很孤单，想找到一个朋友。",
+    "childText": "我设计了一个戴黄色面罩的蒙面大侠。他坐火箭来到月球，他们每天聊天，后来成为了好朋友。",
+    "plannerOutput": {
+      "known": [
+        {
+          "kind": "SETTING",
+          "importance": "CORE",
+          "purpose": "STORY_CLARITY",
+          "source": "SYSTEM_CONTEXT",
+          "anchorQuote": "星星亮亮住在月球上",
+          "need": "系统背景中的主角和地点",
+          "evidenceQuote": "星星亮亮住在月球上",
+          "directlyUsable": true
+        },
+        {
+          "kind": "CHARACTER",
+          "importance": "CORE",
+          "purpose": "STORY_CLARITY",
+          "source": "CHILD_DIRECT",
+          "anchorQuote": "戴黄色面罩的蒙面大侠",
+          "need": "儿童设计的新角色",
+          "evidenceQuote": "戴黄色面罩的蒙面大侠",
+          "directlyUsable": true
+        },
+        {
+          "kind": "EVENT",
+          "importance": "CORE",
+          "purpose": "STORY_CONTINUITY",
+          "source": "CHILD_DIRECT",
+          "anchorQuote": "坐火箭来到月球",
+          "need": "新角色来到故事地点的行动",
+          "evidenceQuote": "坐火箭来到月球",
+          "directlyUsable": true
+        },
+        {
+          "kind": "RELATIONSHIP",
+          "importance": "CORE",
+          "purpose": "RELATION_CHANGE",
+          "source": "CHILD_DIRECT",
+          "anchorQuote": "他们每天聊天，后来成为了好朋友",
+          "need": "两名角色的关系结果",
+          "evidenceQuote": "他们每天聊天，后来成为了好朋友",
+          "directlyUsable": true
+        }
+      ],
+      "missing": [
+        {
+          "kind": "MOTIVATION",
+          "importance": "CORE",
+          "purpose": "CHARACTER_DEPTH",
+          "source": "CHILD_DIRECT",
+          "anchorQuote": "戴黄色面罩",
+          "need": "蒙面大侠戴面罩的原因",
+          "directlyUsable": true
+        },
+        {
+          "kind": "RELATIONSHIP",
+          "importance": "HELPFUL",
+          "purpose": "RELATION_CHANGE",
+          "source": "CHILD_DIRECT",
+          "anchorQuote": "成为了好朋友",
+          "need": "两个人第一次愿意聊天的具体经过",
+          "directlyUsable": true
+        },
+        {
+          "kind": "VISUAL_DETAIL",
+          "importance": "OPTIONAL",
+          "purpose": "DECORATIVE",
+          "source": "CHILD_DIRECT",
+          "anchorQuote": "黄色面罩",
+          "need": "面罩边缘的装饰数量",
+          "directlyUsable": true
+        }
+      ]
+    },
+    "expected": {
+      "addedItemCount": 7,
+      "ignoredProposalCount": 0,
+      "nextNeed": "蒙面大侠戴面罩的原因",
+      "shouldContinue": true,
+      "systemKnownCount": 1,
+      "childKnownCount": 3
+    }
+  },
+  {
+    "id": "forest_delivery_story",
+    "purpose": "Changing the supplied background does not require changing planner code or schema.",
+    "systemContext": "森林里的小邮差每天负责把信送到不同的树屋。",
+    "childText": "我设计了一只会发光的蜗牛，它迷路了，邮差用树叶船把它送回家。",
+    "plannerOutput": {
+      "known": [
+        {
+          "kind": "CHARACTER",
+          "importance": "CORE",
+          "purpose": "STORY_CLARITY",
+          "source": "SYSTEM_CONTEXT",
+          "anchorQuote": "森林里的小邮差",
+          "need": "系统背景中的主要角色",
+          "evidenceQuote": "森林里的小邮差",
+          "directlyUsable": true
+        },
+        {
+          "kind": "CHARACTER",
+          "importance": "CORE",
+          "purpose": "STORY_CLARITY",
+          "source": "CHILD_DIRECT",
+          "anchorQuote": "会发光的蜗牛",
+          "need": "儿童加入的新角色",
+          "evidenceQuote": "会发光的蜗牛",
+          "directlyUsable": true
+        },
+        {
+          "kind": "EVENT",
+          "importance": "CORE",
+          "purpose": "STORY_CONTINUITY",
+          "source": "CHILD_DIRECT",
+          "anchorQuote": "它迷路了",
+          "need": "故事遇到的主要问题",
+          "evidenceQuote": "它迷路了",
+          "directlyUsable": true
+        },
+        {
+          "kind": "OUTCOME",
+          "importance": "CORE",
+          "purpose": "STORY_CONTINUITY",
+          "source": "CHILD_DIRECT",
+          "anchorQuote": "邮差用树叶船把它送回家",
+          "need": "问题得到解决的结果",
+          "evidenceQuote": "邮差用树叶船把它送回家",
+          "directlyUsable": true
+        }
+      ],
+      "missing": [
+        {
+          "kind": "ACTION_CAUSE",
+          "importance": "CORE",
+          "purpose": "STORY_CONTINUITY",
+          "source": "CHILD_DIRECT",
+          "anchorQuote": "它迷路了",
+          "need": "蜗牛迷路的原因",
+          "directlyUsable": true
+        },
+        {
+          "kind": "EVENT",
+          "importance": "HELPFUL",
+          "purpose": "VIDEO_SCENE",
+          "source": "CHILD_DIRECT",
+          "anchorQuote": "树叶船",
+          "need": "树叶船送蜗牛回家时的关键画面",
+          "directlyUsable": true
+        }
+      ]
+    },
+    "expected": {
+      "addedItemCount": 6,
+      "ignoredProposalCount": 0,
+      "nextNeed": "蜗牛迷路的原因",
+      "shouldContinue": true,
+      "systemKnownCount": 1,
+      "childKnownCount": 3
+    }
+  },
+  {
+    "id": "invented_answer_rejected",
+    "purpose": "A plausible model guess cannot become known story information without a direct child quote.",
+    "systemContext": "",
+    "childText": "我设计了一条会唱歌的纸船。",
+    "plannerOutput": {
+      "known": [
+        {
+          "kind": "MOTIVATION",
+          "importance": "HELPFUL",
+          "purpose": "CHARACTER_DEPTH",
+          "source": "CHILD_DIRECT",
+          "anchorQuote": "会唱歌的纸船",
+          "need": "纸船唱歌的原因",
+          "evidenceQuote": "它因为想念主人而唱歌",
+          "directlyUsable": true
+        }
+      ],
+      "missing": [
+        {
+          "kind": "MOTIVATION",
+          "importance": "HELPFUL",
+          "purpose": "CHARACTER_DEPTH",
+          "source": "CHILD_DIRECT",
+          "anchorQuote": "会唱歌",
+          "need": "纸船唱歌的原因",
+          "directlyUsable": true
+        }
+      ]
+    },
+    "expected": {
+      "addedItemCount": 1,
+      "ignoredProposalCount": 1,
+      "nextNeed": "纸船唱歌的原因",
+      "shouldContinue": true,
+      "systemKnownCount": 0,
+      "childKnownCount": 0
+    }
+  },
+  {
+    "id": "complete_story_with_only_decoration_left",
+    "purpose": "A comprehensible story stops when the only proposed gap is decorative.",
+    "systemContext": "",
+    "childText": "小树精迷路了，萤火虫把它送回树洞，小树精向萤火虫道谢。",
+    "plannerOutput": {
+      "known": [
+        {
+          "kind": "EVENT",
+          "importance": "CORE",
+          "purpose": "STORY_CONTINUITY",
+          "source": "CHILD_DIRECT",
+          "anchorQuote": "小树精迷路了",
+          "need": "故事遇到的问题",
+          "evidenceQuote": "小树精迷路了",
+          "directlyUsable": true
+        },
+        {
+          "kind": "ACTION_CAUSE",
+          "importance": "CORE",
+          "purpose": "STORY_CONTINUITY",
+          "source": "CHILD_DIRECT",
+          "anchorQuote": "萤火虫把它送回树洞",
+          "need": "问题的解决行动",
+          "evidenceQuote": "萤火虫把它送回树洞",
+          "directlyUsable": true
+        },
+        {
+          "kind": "OUTCOME",
+          "importance": "CORE",
+          "purpose": "RELATION_CHANGE",
+          "source": "CHILD_DIRECT",
+          "anchorQuote": "小树精向萤火虫道谢",
+          "need": "故事的关系结果",
+          "evidenceQuote": "小树精向萤火虫道谢",
+          "directlyUsable": true
+        }
+      ],
+      "missing": [
+        {
+          "kind": "VISUAL_DETAIL",
+          "importance": "OPTIONAL",
+          "purpose": "DECORATIVE",
+          "source": "CHILD_DIRECT",
+          "anchorQuote": "树洞",
+          "need": "树洞门口有多少片叶子",
+          "directlyUsable": true
+        }
+      ]
+    },
+    "expected": {
+      "addedItemCount": 4,
+      "ignoredProposalCount": 0,
+      "nextNeed": null,
+      "shouldContinue": false,
+      "systemKnownCount": 0,
+      "childKnownCount": 3
+    }
+  }
+]

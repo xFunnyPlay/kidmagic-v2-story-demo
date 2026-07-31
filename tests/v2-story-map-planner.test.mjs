@@ -1,0 +1,182 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+import {
+  buildStoryMapPlannerPrompt,
+  parseStoryMapPlannerOutput,
+} from "../src/lib/story-map-planner.ts";
+import {
+  INITIAL_STORY_MAP_STATE,
+  applyStoryMapAnalysis,
+  assessStoryMap,
+} from "../src/lib/story-map.ts";
+
+const fixtureUrl = new URL(
+  "./fixtures/story_map_planner_cases.json",
+  import.meta.url,
+);
+const cases = JSON.parse(readFileSync(fixtureUrl, "utf8"));
+
+for (const fixture of cases) {
+  test(`purpose: fixture ${fixture.id} — ${fixture.purpose}`, () => {
+    const parsed = parseStoryMapPlannerOutput(
+      JSON.stringify(fixture.plannerOutput),
+      {
+        childText: fixture.childText,
+        systemContext: fixture.systemContext,
+      },
+    );
+    assert.equal(parsed.status, "ok");
+
+    const applied = applyStoryMapAnalysis(
+      INITIAL_STORY_MAP_STATE,
+      parsed.proposal,
+      1,
+    );
+    assert.equal(applied.applied, true);
+    assert.equal(
+      applied.addedItemIds.length,
+      fixture.expected.addedItemCount,
+    );
+    assert.equal(
+      applied.ignoredProposalCount,
+      fixture.expected.ignoredProposalCount,
+    );
+
+    const assessment = assessStoryMap(applied.state);
+    assert.equal(assessment.shouldContinue, fixture.expected.shouldContinue);
+    assert.equal(
+      assessment.nextItem?.need ?? null,
+      fixture.expected.nextNeed,
+    );
+    assert.equal(
+      applied.state.items.filter(
+        (item) => item.status === "KNOWN" && item.source === "SYSTEM_CONTEXT",
+      ).length,
+      fixture.expected.systemKnownCount,
+    );
+    assert.equal(
+      applied.state.items.filter(
+        (item) => item.status === "KNOWN" && item.source === "CHILD_DIRECT",
+      ).length,
+      fixture.expected.childKnownCount,
+    );
+  });
+}
+
+test("purpose: malformed planner text is a parse error, not an empty successful plan", () => {
+  const result = parseStoryMapPlannerOutput("这里没有 JSON", {
+    childText: "我讲了一个故事。",
+  });
+
+  assert.equal(result.status, "parse_error");
+  assert.equal(result.proposal, null);
+  assert.deepEqual(result.issues, ["invalid_json"]);
+});
+
+test("purpose: missing required arrays is a schema error", () => {
+  const result = parseStoryMapPlannerOutput(
+    JSON.stringify({ known: [] }),
+    { childText: "我讲了一个故事。" },
+  );
+
+  assert.equal(result.status, "schema_error");
+  assert.equal(result.proposal, null);
+  assert.match(result.issues.join(","), /missing_must_be_array/);
+});
+
+test("purpose: predicted answers and other undeclared fields are rejected", () => {
+  const result = parseStoryMapPlannerOutput(
+    JSON.stringify({
+      known: [],
+      missing: [
+        {
+          kind: "MOTIVATION",
+          importance: "CORE",
+          purpose: "CHARACTER_DEPTH",
+          source: "CHILD_DIRECT",
+          anchorQuote: "戴着面具",
+          need: "角色戴面具的原因",
+          directlyUsable: true,
+          predictedAnswer: "因为角色害羞",
+        },
+      ],
+    }),
+    { childText: "有一个戴着面具的角色。" },
+  );
+
+  assert.equal(result.status, "schema_error");
+  assert.deepEqual(result.issues, ["invalid_missing_item:0"]);
+});
+
+test("purpose: known information requires a direct evidence field", () => {
+  const result = parseStoryMapPlannerOutput(
+    JSON.stringify({
+      known: [
+        {
+          kind: "CHARACTER",
+          importance: "CORE",
+          purpose: "STORY_CLARITY",
+          source: "CHILD_DIRECT",
+          anchorQuote: "一位新角色",
+          need: "主要角色",
+          directlyUsable: true,
+        },
+      ],
+      missing: [],
+    }),
+    { childText: "故事里有一位新角色。" },
+  );
+
+  assert.equal(result.status, "schema_error");
+  assert.deepEqual(result.issues, ["invalid_known_item:0"]);
+});
+
+test("purpose: prompt treats each supplied background as data instead of a permanent story", () => {
+  const prompt = buildStoryMapPlannerPrompt({
+    systemContext: "背景甲中有一座移动的城市。",
+    childText: "角色乙在城市里寻找丢失的声音。",
+  });
+
+  assert.match(prompt, /背景甲中有一座移动的城市/);
+  assert.match(prompt, /角色乙在城市里寻找丢失的声音/);
+  assert.match(prompt, /SYSTEM_CONTEXT 只代表系统给定背景/);
+  assert.match(prompt, /CHILD_DIRECT 才代表儿童已经表达的内容/);
+  assert.doesNotMatch(prompt, /亮亮|月球|蒙面大侠|小狗|蓝色|黄色|森林/);
+});
+
+test("purpose: prompt asks for useful gaps without fixed counts or prewritten answers", () => {
+  const prompt = buildStoryMapPlannerPrompt({
+    childText: "角色甲完成了一件事。",
+  });
+
+  assert.match(prompt, /不使用固定清单，也不凑固定数量/);
+  assert.match(prompt, /故事已经完整时可以返回空 missing/);
+  assert.match(prompt, /不得提供 predictedAnswer、suggestedAnswer、选项或假定答案/);
+  assert.match(prompt, /答案能够直接进入最终故事文本或视频画面/);
+});
+
+test("purpose: successful parsing returns detached planner data", () => {
+  const raw = {
+    known: [],
+    missing: [
+      {
+        kind: "EVENT",
+        importance: "CORE",
+        purpose: "STORY_CONTINUITY",
+        source: "CHILD_DIRECT",
+        anchorQuote: "出发了",
+        need: "角色出发后的关键行动",
+        directlyUsable: true,
+      },
+    ],
+  };
+  const parsed = parseStoryMapPlannerOutput(JSON.stringify(raw), {
+    childText: "角色出发了。",
+  });
+  assert.equal(parsed.status, "ok");
+
+  raw.missing[0].need = "外部被修改";
+  assert.equal(parsed.proposal.missing[0].need, "角色出发后的关键行动");
+});

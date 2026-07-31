@@ -1,0 +1,264 @@
+import type {
+  KnownInformationProposal,
+  MissingInformationProposal,
+  StoryInformationImportance,
+  StoryInformationKind,
+  StoryInformationPurpose,
+  StoryInformationSource,
+  StoryMapAnalysisProposal,
+} from "./story-map.ts";
+
+export type StoryMapPlannerInput = {
+  childText: string;
+  systemContext?: string;
+};
+
+export type StoryMapPlannerParseResult =
+  | {
+      status: "ok";
+      proposal: StoryMapAnalysisProposal;
+      issues: [];
+    }
+  | {
+      status: "parse_error" | "schema_error";
+      proposal: null;
+      issues: string[];
+    };
+
+const KINDS: StoryInformationKind[] = [
+  "CHARACTER",
+  "SETTING",
+  "MOTIVATION",
+  "EVENT",
+  "ACTION_CAUSE",
+  "RELATIONSHIP",
+  "OUTCOME",
+  "VISUAL_DETAIL",
+];
+
+const IMPORTANCE_LEVELS: StoryInformationImportance[] = [
+  "CORE",
+  "HELPFUL",
+  "OPTIONAL",
+];
+
+const PURPOSES: StoryInformationPurpose[] = [
+  "STORY_CLARITY",
+  "STORY_CONTINUITY",
+  "CHARACTER_DEPTH",
+  "RELATION_CHANGE",
+  "VIDEO_SCENE",
+  "DECORATIVE",
+];
+
+const SOURCES: StoryInformationSource[] = ["SYSTEM_CONTEXT", "CHILD_DIRECT"];
+
+const TOP_LEVEL_KEYS = ["known", "missing"];
+const KNOWN_KEYS = [
+  "kind",
+  "importance",
+  "purpose",
+  "source",
+  "anchorQuote",
+  "need",
+  "evidenceQuote",
+  "directlyUsable",
+];
+const MISSING_KEYS = [
+  "kind",
+  "importance",
+  "purpose",
+  "source",
+  "anchorQuote",
+  "need",
+  "directlyUsable",
+];
+
+export function buildStoryMapPlannerPrompt(
+  input: StoryMapPlannerInput,
+): string {
+  return [
+    "你是 KidMagic 的离线故事信息规划器。你不直接回复儿童，也不替儿童编写答案。",
+    "你的任务是把系统背景与儿童本轮原话分开分析，列出已经明确的信息，以及为了整理成连贯故事仍值得了解的信息。",
+    "",
+    "【判断原则】",
+    "1. SYSTEM_CONTEXT 只代表系统给定背景，CHILD_DIRECT 才代表儿童已经表达的内容。不得混淆两者。",
+    "2. known 中的 anchorQuote 和 evidenceQuote 必须逐字来自相应来源文本，不得改写、推测或补全。",
+    "3. missing 只描述需要了解的信息，不得提供 predictedAnswer、suggestedAnswer、选项或假定答案。",
+    "4. need 必须是一个单一、明确的信息目标；不能把多个问题合并成一项。",
+    "5. CORE 表示缺少后会让主要人物、关键行动、因果、关系变化或结局难以理解；HELPFUL 表示能让故事更连贯或更适合整理；OPTIONAL 只用于儿童已经主动展开的具体方向。",
+    "6. directlyUsable=true 只用于答案能够直接进入最终故事文本或视频画面的信息。纯装饰、重复内容或与主线无关的发散应设为 false，通常不要提出。",
+    "7. 不使用固定清单，也不凑固定数量。故事已经完整时可以返回空 missing；故事有多个真实缺口时可以返回多项。",
+    "8. 儿童后来主动讲出新的事件、人物、关系或困难时，可以围绕该真实内容增加新缺口；不能从一个词无限生成无关分支。",
+    "",
+    "【输出格式】",
+    "只输出一个 JSON object，不输出 Markdown、解释或额外字段。顶层只能包含 known 和 missing。",
+    "known 每项必须且只能包含：kind、importance、purpose、source、anchorQuote、need、evidenceQuote、directlyUsable。",
+    "missing 每项必须且只能包含：kind、importance、purpose、source、anchorQuote、need、directlyUsable。",
+    `kind 只能是：${KINDS.join(" | ")}`,
+    `importance 只能是：${IMPORTANCE_LEVELS.join(" | ")}`,
+    `purpose 只能是：${PURPOSES.join(" | ")}`,
+    `source 只能是：${SOURCES.join(" | ")}`,
+    "",
+    "【本次输入】",
+    JSON.stringify({
+      systemContext: normalizeText(input.systemContext ?? ""),
+      childText: normalizeText(input.childText),
+    }),
+  ].join("\n");
+}
+
+export function parseStoryMapPlannerOutput(
+  content: string,
+  input: StoryMapPlannerInput,
+): StoryMapPlannerParseResult {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(content);
+  } catch {
+    return {
+      status: "parse_error",
+      proposal: null,
+      issues: ["invalid_json"],
+    };
+  }
+
+  if (!isRecord(parsed)) {
+    return schemaError(["output_must_be_object"]);
+  }
+
+  const issues: string[] = [];
+  if (!hasExactKeys(parsed, TOP_LEVEL_KEYS)) {
+    issues.push("invalid_top_level_fields");
+  }
+  const knownValues = parsed.known;
+  const missingValues = parsed.missing;
+  if (!Array.isArray(knownValues) || !Array.isArray(missingValues)) {
+    if (!Array.isArray(knownValues)) issues.push("known_must_be_array");
+    if (!Array.isArray(missingValues)) issues.push("missing_must_be_array");
+    return schemaError(issues);
+  }
+  if (issues.length > 0) return schemaError(issues);
+
+  const known: KnownInformationProposal[] = [];
+  const missing: MissingInformationProposal[] = [];
+
+  for (const [index, value] of knownValues.entries()) {
+    const proposal = parseKnownProposal(value);
+    if (!proposal) {
+      issues.push(`invalid_known_item:${index}`);
+    } else {
+      known.push(proposal);
+    }
+  }
+  for (const [index, value] of missingValues.entries()) {
+    const proposal = parseMissingProposal(value);
+    if (!proposal) {
+      issues.push(`invalid_missing_item:${index}`);
+    } else {
+      missing.push(proposal);
+    }
+  }
+  if (issues.length > 0) return schemaError(issues);
+
+  return {
+    status: "ok",
+    proposal: {
+      childText: normalizeText(input.childText),
+      systemContext: normalizeText(input.systemContext ?? ""),
+      known,
+      missing,
+    },
+    issues: [],
+  };
+}
+
+function parseKnownProposal(value: unknown): KnownInformationProposal | null {
+  if (!isRecord(value) || !hasExactKeys(value, KNOWN_KEYS)) return null;
+  const common = parseCommonProposal(value);
+  if (!common || !nonEmptyString(value.evidenceQuote)) return null;
+  return {
+    ...common,
+    evidenceQuote: value.evidenceQuote.trim(),
+  };
+}
+
+function parseMissingProposal(
+  value: unknown,
+): MissingInformationProposal | null {
+  if (!isRecord(value) || !hasExactKeys(value, MISSING_KEYS)) return null;
+  return parseCommonProposal(value);
+}
+
+function parseCommonProposal(
+  value: Record<string, unknown>,
+): Omit<KnownInformationProposal, "evidenceQuote"> | null {
+  if (
+    !isKind(value.kind) ||
+    !isImportance(value.importance) ||
+    !isPurpose(value.purpose) ||
+    !isSource(value.source) ||
+    !nonEmptyString(value.anchorQuote) ||
+    !nonEmptyString(value.need) ||
+    typeof value.directlyUsable !== "boolean"
+  ) {
+    return null;
+  }
+  return {
+    kind: value.kind,
+    importance: value.importance,
+    purpose: value.purpose,
+    source: value.source,
+    anchorQuote: value.anchorQuote.trim(),
+    need: value.need.trim(),
+    directlyUsable: value.directlyUsable,
+  };
+}
+
+function schemaError(issues: string[]): StoryMapPlannerParseResult {
+  return {
+    status: "schema_error",
+    proposal: null,
+    issues,
+  };
+}
+
+function hasExactKeys(
+  value: Record<string, unknown>,
+  expectedKeys: string[],
+): boolean {
+  const actual = Object.keys(value).sort();
+  const expected = [...expectedKeys].sort();
+  return (
+    actual.length === expected.length &&
+    actual.every((key, index) => key === expected[index])
+  );
+}
+
+function isKind(value: unknown): value is StoryInformationKind {
+  return KINDS.includes(value as StoryInformationKind);
+}
+
+function isImportance(value: unknown): value is StoryInformationImportance {
+  return IMPORTANCE_LEVELS.includes(value as StoryInformationImportance);
+}
+
+function isPurpose(value: unknown): value is StoryInformationPurpose {
+  return PURPOSES.includes(value as StoryInformationPurpose);
+}
+
+function isSource(value: unknown): value is StoryInformationSource {
+  return SOURCES.includes(value as StoryInformationSource);
+}
+
+function nonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && Boolean(value.trim());
+}
+
+function normalizeText(value: string): string {
+  return value.trim().replace(/\s+/g, " ");
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
