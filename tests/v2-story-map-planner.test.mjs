@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import {
+  buildStoryMapPlannerModelRequest,
   buildStoryMapPlannerPrompt,
   parseStoryMapPlannerOutput,
 } from "../src/lib/story-map-planner.ts";
@@ -155,6 +156,32 @@ test("purpose: prompt asks for useful gaps without fixed counts or prewritten an
   assert.match(prompt, /故事已经完整时可以返回空 missing/);
   assert.match(prompt, /不得提供 predictedAnswer、suggestedAnswer、选项或假定答案/);
   assert.match(prompt, /答案能够直接进入最终故事文本或视频画面/);
+});
+
+test("purpose: live evaluator request is one non-streaming JSON call with thinking disabled", () => {
+  const request = buildStoryMapPlannerModelRequest({
+    model: "test-model",
+    systemContext: "可替换背景。",
+    childText: "儿童讲出的故事。",
+  });
+
+  assert.equal(request.model, "test-model");
+  assert.equal(request.messages.length, 1);
+  assert.equal(request.response_format.type, "json_object");
+  assert.equal(request.thinking.type, "disabled");
+  assert.equal(request.stream, false);
+  assert.equal(request.temperature, 0.1);
+});
+
+test("purpose: standalone live evaluator contains one model call and zero SDK retries", () => {
+  const source = readFileSync(
+    new URL("../scripts/evaluate-story-map-live.mjs", import.meta.url),
+    "utf8",
+  );
+
+  assert.equal((source.match(/chat\.completions\.create/g) ?? []).length, 1);
+  assert.match(source, /maxRetries:\s*0/);
+  assert.doesNotMatch(source, /console\.(?:log|error)\([^\n]*apiKey/);
 });
 
 test("purpose: successful parsing returns detached planner data", () => {

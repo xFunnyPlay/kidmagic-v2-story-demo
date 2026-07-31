@@ -13,6 +13,10 @@ export type StoryMapPlannerInput = {
   systemContext?: string;
 };
 
+export type StoryMapPlannerModelRequestInput = StoryMapPlannerInput & {
+  model: string;
+};
+
 export type StoryMapPlannerParseResult =
   | {
       status: "ok";
@@ -106,6 +110,29 @@ export function buildStoryMapPlannerPrompt(
       childText: normalizeText(input.childText),
     }),
   ].join("\n");
+}
+
+export function buildStoryMapPlannerModelRequest(
+  input: StoryMapPlannerModelRequestInput,
+) {
+  return {
+    model: input.model,
+    messages: [
+      {
+        role: "system" as const,
+        content: buildStoryMapPlannerPrompt(input),
+      },
+    ],
+    response_format: {
+      type: "json_object" as const,
+    },
+    thinking: {
+      type: "disabled" as const,
+    },
+    stream: false as const,
+    temperature: 0.1,
+    max_completion_tokens: 1800,
+  };
 }
 
 export function parseStoryMapPlannerOutput(
