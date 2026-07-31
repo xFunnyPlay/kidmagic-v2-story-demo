@@ -172,6 +172,18 @@ test("purpose: prompt prioritizes explaining an existing salient anchor over req
   assert.match(prompt, /不能为了让某项优先而滥用 CORE/);
 });
 
+test("purpose: prompt treats a stable child-given character label as sufficient identity", () => {
+  const prompt = buildStoryMapPlannerPrompt({
+    childText: "角色甲遇到了一位被称作守门人的角色。",
+  });
+
+  assert.match(prompt, /稳定的姓名、称呼、角色名或描述性称号/);
+  assert.match(prompt, /不得再生成询问其“真实身份”或“真正名字”的 missing/);
+  assert.match(prompt, /只有儿童明确说身份未知、被隐藏/);
+  assert.match(prompt, /已经回答的内容不得换一种说法再次追问/);
+  assert.doesNotMatch(prompt, /亮亮|月球|蒙面大侠|小狗|蓝色|黄色|森林/);
+});
+
 test("purpose: live evaluator request is one non-streaming JSON call with thinking disabled", () => {
   const request = buildStoryMapPlannerModelRequest({
     model: "test-model",
