@@ -1,4 +1,5 @@
 import { normalizeHookProgressState } from "./hook-progress.ts";
+import { getCoverageReadiness } from "./hook-coverage.ts";
 import type {
   ChatMessage,
   HookAwareNextMove,
@@ -100,6 +101,7 @@ export type HookDecisionAssessment =
         | "target_hook_not_found"
         | "target_hook_status_mismatch"
         | "target_hook_focus_mismatch"
+        | "coverage_ready_for_expansion"
         | "question_repeated";
     };
 
@@ -170,7 +172,23 @@ export function assessHookAwareDecision(
     return rejected("stop_outcome_mismatch");
   }
 
-  if (decision.nextMove === "WRAP_UP" || decision.nextMove === "STOP") {
+  if (decision.nextMove === "STOP") {
+    return {
+      accepted: true,
+      reason: "non_question_allowed",
+    };
+  }
+  const coverageReadiness = getCoverageReadiness(
+    context.hookProgress,
+    decision.previousHookOutcome,
+  );
+  if (decision.nextMove === "WRAP_UP") {
+    if (
+      context.hookProgress.phase === "COVERAGE" &&
+      coverageReadiness.readyForExpansion
+    ) {
+      return rejected("coverage_ready_for_expansion");
+    }
     return {
       accepted: true,
       reason: "non_question_allowed",
@@ -185,6 +203,9 @@ export function assessHookAwareDecision(
   if (decision.nextMove === "ASK_NEW_HOOK") {
     if (context.hookProgress.phase !== "COVERAGE") {
       return rejected("wrong_phase");
+    }
+    if (coverageReadiness.readyForExpansion) {
+      return rejected("coverage_ready_for_expansion");
     }
     if (
       context.hookProgress.hooks.some(

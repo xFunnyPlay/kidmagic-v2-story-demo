@@ -99,12 +99,45 @@ test("角色已有称呼时不再使用笼统身份问题", () => {
   assert.match(result, /尚未解释的具体特征、动机、行动或关系/);
 });
 
-test("第一层有新缺口时继续 Coverage，没有新缺口时才进入 Expansion", () => {
+test("第一层优先补真实覆盖缺口，覆盖完成或无适合缺口时进入 Expansion", () => {
   const result = prompt();
-  assert.match(result, /还有另一个高价值缺口.*ASK_NEW_HOOK/);
-  assert.match(result, /没有任何尚未覆盖的高价值缺口/);
+  assert.match(result, /优先询问真实且高价值的 missingAreas/);
+  assert.match(result, /可以提前进入 ASK_EXPANSION/);
+  assert.match(result, /readyForExpansion=true/);
   assert.match(result, /必须选择 ASK_EXPANSION 进入第二层/);
   assert.match(result, /当前阶段：第一层 COVERAGE/);
+});
+
+test("第一层按三个故事覆盖面切换阶段，而不是按问题数量", () => {
+  const result = prompt();
+
+  assert.match(result, /人物与动机、行动与因果、关系与变化/);
+  assert.match(result, /内容覆盖目标，不是固定问题数量/);
+  assert.match(result, /本轮回答会补齐最后一个 missingAreas/);
+  assert.match(result, /不得继续 ASK_NEW_HOOK，也不得直接 WRAP_UP/);
+});
+
+test("Prompt 向模型提供服务端计算的 coveredAreas 和 missingAreas", () => {
+  const result = prompt({
+    hookProgress: progress({
+      activeHookId: null,
+      hooks: [
+        {
+          ...progress().hooks[0],
+          status: "ANSWERED",
+          coverageAnswerText: "旅行者乘着纸船来到小岛。",
+        },
+      ],
+      lastUpdatedTurnId: 2,
+    }),
+  });
+
+  assert.match(result, /"coverageArea":"ACTION_AND_CAUSALITY"/);
+  assert.match(result, /"coveredAreas":\["ACTION_AND_CAUSALITY"\]/);
+  assert.match(
+    result,
+    /"missingAreas":\["CHARACTER_AND_MOTIVATION","RELATION_AND_CHANGE"\]/,
+  );
 });
 
 test("第二层优先扩展具体回答，再对不知道的 hook 提供一次轻量支架", () => {

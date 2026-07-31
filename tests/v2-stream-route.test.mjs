@@ -150,7 +150,7 @@ test("purpose: first child turn creates A1 with one model request", async () => 
     assert.match(modelBody.messages[0].content, /当前阶段：第一层 COVERAGE/);
     assert.match(
       modelBody.messages[0].content,
-      /没有任何尚未覆盖的高价值缺口.*ASK_EXPANSION/,
+      /readyForExpansion=true.*ASK_EXPANSION/,
     );
   } finally {
     globalThis.fetch = originalFetch;

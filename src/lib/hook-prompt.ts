@@ -1,4 +1,8 @@
 import { normalizeHookProgressState } from "./hook-progress.ts";
+import {
+  coverageAreaForHookType,
+  getCoverageReadiness,
+} from "./hook-coverage.ts";
 import type {
   ChatMessage,
   HookProgressState,
@@ -23,12 +27,15 @@ export function buildHookAwareSystemPrompt(
   input: HookAwarePromptInput,
 ): string {
   const hookProgress = normalizeHookProgressState(input.hookProgress);
+  const coverageReadiness = getCoverageReadiness(hookProgress);
   const hookContext = {
     phase: hookProgress.phase,
     activeHookId: hookProgress.activeHookId,
+    coverageReadiness,
     hooks: hookProgress.hooks.map((hook) => ({
       id: hook.id,
       hookType: hook.hookType,
+      coverageArea: coverageAreaForHookType(hook.hookType),
       anchor: hook.anchor,
       focus: hook.focus,
       status: hook.status,
@@ -51,7 +58,10 @@ export function buildHookAwareSystemPrompt(
           "10. 儿童用“没有”“没有呀”“没发生”回答当前问题，只表示该问题的答案是否定的，不等于不想继续。应关闭当前方向，再回到此前完整故事寻找另一个高价值缺口；不得仅凭这一次短回答 WRAP_UP。",
           "11. 角色已经有明确身份或称呼时，不要再笼统追问“他到底是谁”；应询问尚未解释的具体特征、动机、行动或关系。不得让儿童选择脱离故事的抽象类别，例如“外形、性格、本领”等菜单。",
           "12. 第一层不得主动提出新的故事可能性或答案。",
-          "13. 只有回看此前完整故事后确认确实没有任何尚未覆盖的高价值缺口，才结束第一层。此时如果已有 ANSWERED 或 UNCERTAIN hook，必须选择 ASK_EXPANSION 进入第二层，而不是直接 WRAP_UP。",
+          "13. coverageReadiness 的三个覆盖面代表人物与动机、行动与因果、关系与变化。它们是内容覆盖目标，不是固定问题数量；不得为了凑类别而询问与当前故事无关的问题。",
+          "14. 做本轮决策时，应先把 previousHookOutcome 对 active hook 的结果计入覆盖面。如果本轮回答会补齐最后一个 missingAreas，视为已经 readyForExpansion。",
+          "15. readyForExpansion=true，或本轮回答会使它变成 true 时，必须选择 ASK_EXPANSION 进入第二层；不得继续 ASK_NEW_HOOK，也不得直接 WRAP_UP。",
+          "16. 尚未 readyForExpansion 时，优先询问真实且高价值的 missingAreas。如果当前故事确实没有适合某个缺失类别的问题，可以提前进入 ASK_EXPANSION，不能生硬凑问题。",
         ]
       : hookProgress.phase === "EXPANSION"
         ? [

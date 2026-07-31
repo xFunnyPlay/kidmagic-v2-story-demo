@@ -55,6 +55,56 @@ function stateWithActiveHook() {
   ).state;
 }
 
+function coverageReadyAfterCurrentAnswer() {
+  return {
+    phase: "COVERAGE",
+    activeHookId: "hook-3",
+    nextHookId: 4,
+    lastUpdatedTurnId: 3,
+    hooks: [
+      {
+        id: "hook-1",
+        hookType: "FEATURE_REASON",
+        anchor: "蒙面大侠的面罩",
+        focus: "蒙面原因",
+        coverageQuestion: "蒙面大侠为什么总蒙着脸呀？",
+        coverageAnswerText: "因为他不愿意露出脸。",
+        coverageTurnId: 1,
+        status: "ANSWERED",
+        expansionKind: null,
+        expansionQuestion: null,
+        lastUpdatedTurnId: 2,
+      },
+      {
+        id: "hook-2",
+        hookType: "ACTION_PROCESS",
+        anchor: "来到月球",
+        focus: "来到月球的方法",
+        coverageQuestion: "蒙面大侠是怎么来到月球的呀？",
+        coverageAnswerText: "他坐火箭来的。",
+        coverageTurnId: 2,
+        status: "ANSWERED",
+        expansionKind: null,
+        expansionQuestion: null,
+        lastUpdatedTurnId: 3,
+      },
+      {
+        id: "hook-3",
+        hookType: "RELATION_CHANGE",
+        anchor: "成为朋友",
+        focus: "成为朋友的过程",
+        coverageQuestion: "他们是怎么成为朋友的呀？",
+        coverageAnswerText: null,
+        coverageTurnId: 3,
+        status: "COVERAGE_ASKED",
+        expansionKind: null,
+        expansionQuestion: null,
+        lastUpdatedTurnId: 3,
+      },
+    ],
+  };
+}
+
 test("purpose: the simplified contract accepts one new grounded story hook", () => {
   const result = parseHookAwareTurnDecision(
     JSON.stringify(newHookDecision()),
@@ -133,6 +183,79 @@ test("purpose: after A1 is answered the model may select a different B1", () => 
     {
       accepted: true,
       reason: "new_hook_allowed",
+    },
+  );
+});
+
+test("purpose: once the third story area is answered Coverage cannot create D1", () => {
+  const result = parseHookAwareTurnDecision(
+    JSON.stringify(
+      newHookDecision({
+        previousHookOutcome: "ANSWERED",
+      }),
+    ),
+  );
+  assert.equal(result.status, "ok");
+
+  assert.deepEqual(
+    assessHookAwareDecision(result.decision, {
+      ...BASE_CONTEXT,
+      hookProgress: coverageReadyAfterCurrentAnswer(),
+    }),
+    {
+      accepted: false,
+      reason: "coverage_ready_for_expansion",
+    },
+  );
+});
+
+test("purpose: once Coverage is ready the same child turn may enter A2", () => {
+  const decision = {
+    previousHookOutcome: "ANSWERED",
+    nextMove: "ASK_EXPANSION",
+    hookSelection: {
+      mode: "EXPAND_ANSWERED",
+      targetHookId: "hook-1",
+      hookType: "RELATION_CHANGE",
+      anchor: "蒙面大侠的面罩",
+      focus: "蒙面原因",
+      question: "亮亮知道面罩的原因以后，是怎么回应他的呀？",
+    },
+    reply: "亮亮知道面罩的原因以后，是怎么回应他的呀？",
+  };
+  const result = parseHookAwareTurnDecision(JSON.stringify(decision));
+  assert.equal(result.status, "ok");
+
+  assert.deepEqual(
+    assessHookAwareDecision(result.decision, {
+      ...BASE_CONTEXT,
+      hookProgress: coverageReadyAfterCurrentAnswer(),
+    }),
+    {
+      accepted: true,
+      reason: "existing_hook_allowed",
+    },
+  );
+});
+
+test("purpose: completed Coverage cannot skip the second layer by wrapping immediately", () => {
+  const decision = {
+    previousHookOutcome: "ANSWERED",
+    nextMove: "WRAP_UP",
+    hookSelection: null,
+    reply: "我已经记住这个故事了。",
+  };
+  const result = parseHookAwareTurnDecision(JSON.stringify(decision));
+  assert.equal(result.status, "ok");
+
+  assert.deepEqual(
+    assessHookAwareDecision(result.decision, {
+      ...BASE_CONTEXT,
+      hookProgress: coverageReadyAfterCurrentAnswer(),
+    }),
+    {
+      accepted: false,
+      reason: "coverage_ready_for_expansion",
     },
   );
 });
