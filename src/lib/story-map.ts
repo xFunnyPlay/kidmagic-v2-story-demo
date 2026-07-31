@@ -13,6 +13,7 @@ export type StoryInformationImportance = "CORE" | "HELPFUL" | "OPTIONAL";
 export type StoryInformationPurpose =
   | "STORY_CLARITY"
   | "STORY_CONTINUITY"
+  | "ANCHOR_EXPLANATION"
   | "CHARACTER_DEPTH"
   | "RELATION_CHANGE"
   | "VIDEO_SCENE"
@@ -130,6 +131,7 @@ const IMPORTANCE_LEVELS: StoryInformationImportance[] = [
 const PURPOSES: StoryInformationPurpose[] = [
   "STORY_CLARITY",
   "STORY_CONTINUITY",
+  "ANCHOR_EXPLANATION",
   "CHARACTER_DEPTH",
   "RELATION_CHANGE",
   "VIDEO_SCENE",
@@ -415,11 +417,12 @@ function statusRank(value: StoryInformationStatus): number {
 
 function purposeRank(value: StoryInformationPurpose): number {
   if (value === "STORY_CLARITY") return 0;
-  if (value === "STORY_CONTINUITY") return 1;
-  if (value === "RELATION_CHANGE") return 2;
-  if (value === "CHARACTER_DEPTH") return 3;
-  if (value === "VIDEO_SCENE") return 4;
-  return 5;
+  if (value === "ANCHOR_EXPLANATION") return 1;
+  if (value === "STORY_CONTINUITY") return 2;
+  if (value === "RELATION_CHANGE") return 3;
+  if (value === "CHARACTER_DEPTH") return 4;
+  if (value === "VIDEO_SCENE") return 5;
+  return 6;
 }
 
 function resolvedStatus(

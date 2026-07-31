@@ -50,8 +50,8 @@
       "missing": [
         {
           "kind": "MOTIVATION",
-          "importance": "CORE",
-          "purpose": "CHARACTER_DEPTH",
+          "importance": "HELPFUL",
+          "purpose": "ANCHOR_EXPLANATION",
           "source": "CHILD_DIRECT",
           "anchorQuote": "戴黄色面罩",
           "need": "蒙面大侠戴面罩的原因",
@@ -174,7 +174,7 @@
         {
           "kind": "MOTIVATION",
           "importance": "HELPFUL",
-          "purpose": "CHARACTER_DEPTH",
+          "purpose": "ANCHOR_EXPLANATION",
           "source": "CHILD_DIRECT",
           "anchorQuote": "会唱歌的纸船",
           "need": "纸船唱歌的原因",
@@ -186,7 +186,7 @@
         {
           "kind": "MOTIVATION",
           "importance": "HELPFUL",
-          "purpose": "CHARACTER_DEPTH",
+          "purpose": "ANCHOR_EXPLANATION",
           "source": "CHILD_DIRECT",
           "anchorQuote": "会唱歌",
           "need": "纸船唱歌的原因",

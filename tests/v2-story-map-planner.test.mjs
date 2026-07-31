@@ -158,6 +158,19 @@ test("purpose: prompt asks for useful gaps without fixed counts or prewritten an
   assert.match(prompt, /答案能够直接进入最终故事文本或视频画面/);
 });
 
+test("purpose: prompt prioritizes explaining an existing salient anchor over requesting generic new traits", () => {
+  const prompt = buildStoryMapPlannerPrompt({
+    childText: "角色甲带着一个特别物件来到新地点。",
+  });
+
+  assert.match(prompt, /使用 ANCHOR_EXPLANATION/);
+  assert.match(prompt, /解释已经存在的具体锚点/);
+  assert.match(prompt, /优先于把一个已经能够理解的事件继续问得更具体/);
+  assert.match(prompt, /不得生成“还有什么特点”/);
+  assert.match(prompt, /不得把外形、能力、性格等多个类别合并成一项/);
+  assert.match(prompt, /不能为了让某项优先而滥用 CORE/);
+});
+
 test("purpose: live evaluator request is one non-streaming JSON call with thinking disabled", () => {
   const request = buildStoryMapPlannerModelRequest({
     model: "test-model",

@@ -104,6 +104,54 @@ test("purpose: a CORE story gap is selected before helpful or optional detail", 
   assert.equal(assessStoryMap(result.state).reason, "core_information_missing");
 });
 
+test("purpose: explaining a salient existing anchor outranks generic helpful enrichment", () => {
+  const result = analyze({
+    missingItems: [
+      missing({
+        importance: "HELPFUL",
+        purpose: "RELATION_CHANGE",
+        anchorQuote: "成为了好朋友",
+        need: "两个人相处时的更多细节",
+      }),
+      missing({
+        importance: "HELPFUL",
+        purpose: "ANCHOR_EXPLANATION",
+        anchorQuote: "戴黄色面罩",
+        need: "蒙面大侠戴面罩的原因",
+      }),
+    ],
+  });
+
+  const next = selectNextStoryItem(result.state);
+  assert.equal(next?.need, "蒙面大侠戴面罩的原因");
+  assert.equal(next?.purpose, "ANCHOR_EXPLANATION");
+});
+
+test("purpose: a helpful anchor explanation outranks optional detail about an already coherent event", () => {
+  const result = analyze({
+    missingItems: [
+      missing({
+        kind: "EVENT",
+        importance: "HELPFUL",
+        purpose: "STORY_CONTINUITY",
+        anchorQuote: "遇到了",
+        need: "两名角色相遇时的更多经过",
+      }),
+      missing({
+        importance: "HELPFUL",
+        purpose: "ANCHOR_EXPLANATION",
+        anchorQuote: "戴黄色面罩",
+        need: "蒙面大侠戴面罩的原因",
+      }),
+    ],
+  });
+
+  assert.equal(
+    selectNextStoryItem(result.state)?.need,
+    "蒙面大侠戴面罩的原因",
+  );
+});
+
 test("purpose: decorative detail is never treated as a reason to keep questioning", () => {
   const result = analyze({
     missingItems: [
