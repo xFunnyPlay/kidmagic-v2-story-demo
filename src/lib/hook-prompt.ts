@@ -8,12 +8,14 @@ import type {
   HookProgressState,
   StoryScenario,
 } from "../types/v2";
+import type { StoryInformationItem } from "./story-map.ts";
 
 export type HookAwarePromptInput = {
   scenario: StoryScenario;
   hookProgress: HookProgressState;
   fastAcknowledgement: string;
   explicitStop: boolean;
+  storyMapTarget?: StoryInformationItem | null;
 };
 
 export type HookAwareModelRequestInput = {
@@ -86,6 +88,15 @@ export function buildHookAwareSystemPrompt(
       : hookProgress.phase === "EXPANSION"
         ? "ASK_EXPANSION | WRAP_UP | STOP"
         : "WRAP_UP | STOP";
+  const storyMapContext = input.storyMapTarget
+    ? {
+        id: input.storyMapTarget.id,
+        anchorQuote: input.storyMapTarget.anchorQuote,
+        need: input.storyMapTarget.need,
+        importance: input.storyMapTarget.importance,
+        purpose: input.storyMapTarget.purpose,
+      }
+    : null;
 
   return [
     "你是 KidMagic 的故事对话决策器。系统分为第一层信息收集和第二层引导发散；你的任务不是代替儿童编故事，而是在当前阶段选择一个自然、具体且有依据的下一步。",
@@ -100,6 +111,12 @@ export function buildHookAwareSystemPrompt(
     "【服务端维护的 hook 进度】",
     JSON.stringify(hookContext),
     "hook 的 id、focus、status 由服务端维护。不得自行改写已有 id，不得把同一 focus 包装成新的 hook。",
+    "",
+    "【后台 Story Map 本轮目标】",
+    JSON.stringify(storyMapContext),
+    storyMapContext
+      ? "Story Map 已从儿童第一轮完整故事中选出一个尚未询问的高价值缺口。本轮若继续提问，必须使用 ASK_NEW_HOOK；anchor 必须逐字等于 anchorQuote，focus 必须逐字等于 need。它优先于固定覆盖面和第二层切换规则，不得改问其他内容。"
+      : "当前没有已发布的 Story Map 目标，按原有阶段规则决策。",
     "",
     "【本轮界面状态】",
     JSON.stringify({

@@ -580,6 +580,157 @@ test("purpose: incomplete model output preserves Coverage progress", async () =>
   }
 });
 
+test("purpose: background Story Map does not block turn one, controls a later question, then stops when exhausted", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalEnv = captureEnv();
+  const sessionId = `story-map-route-${Date.now()}`;
+  let foregroundRequestCount = 0;
+  let plannerRequestCount = 0;
+  let releasePlanner;
+  let markPlannerStarted;
+  const plannerStarted = new Promise((resolve) => {
+    markPlannerStarted = resolve;
+  });
+  setTestEnv();
+  process.env.STORY_MAP_BACKGROUND_ENABLED = "true";
+
+  const firstSelection = {
+    mode: "NEW_COVERAGE",
+    targetHookId: null,
+    hookType: "ACTION_PROCESS",
+    anchor: "会发光的屋子",
+    focus: "屋子帮助小城的方法",
+    question: "这个屋子会怎么帮助小城呀？",
+  };
+  const mapSelection = {
+    mode: "NEW_COVERAGE",
+    targetHookId: null,
+    hookType: "FEATURE_REASON",
+    anchor: "会发光的屋子",
+    focus: "屋子发光的原因",
+    question: "这个屋子为什么会发光呀？",
+  };
+  const plannerOutput = {
+    known: [],
+    missing: [
+      {
+        kind: "ACTION_CAUSE",
+        importance: "HELPFUL",
+        purpose: "ANCHOR_EXPLANATION",
+        source: "CHILD_DIRECT",
+        anchorQuote: "会发光的屋子",
+        need: "屋子发光的原因",
+        directlyUsable: true,
+      },
+    ],
+  };
+  const sentModelBodies = [];
+
+  globalThis.fetch = async (url, init) => {
+    const modelBody = JSON.parse(String(init.body));
+    sentModelBodies.push(modelBody);
+    if (modelBody.max_completion_tokens === 900) {
+      plannerRequestCount += 1;
+      markPlannerStarted();
+      return new Promise((resolve) => {
+        releasePlanner = () => resolve(openAIResponse(plannerOutput));
+      });
+    }
+    foregroundRequestCount += 1;
+    const selection = foregroundRequestCount === 1
+      ? firstSelection
+      : mapSelection;
+    return openAIResponse(
+      modelDecision({
+        previousHookOutcome:
+          foregroundRequestCount === 1 ? "NOT_APPLICABLE" : "ANSWERED",
+        hookSelection: selection,
+        reply: selection.question,
+      }),
+    );
+  };
+
+  try {
+    const { POST } = await import(
+      `../src/app/api/guide/route.ts?story-map-closed-loop=${Date.now()}`
+    );
+    const firstResponse = await POST(
+      guideRequest({ sessionId }),
+    );
+    const firstDone = parseEvents(await firstResponse.text()).at(-1);
+    await plannerStarted;
+
+    assert.equal(firstDone.decision.hookSelection.focus, firstSelection.focus);
+    assert.equal(foregroundRequestCount, 1);
+    assert.equal(plannerRequestCount, 1);
+
+    releasePlanner();
+    const { getPublishedStoryMapSnapshot } = await import(
+      "../src/lib/story-map-background-service.ts"
+    );
+    let published = getPublishedStoryMapSnapshot(sessionId);
+    for (let attempt = 0; attempt < 20 && published?.throughTurnId !== 1; attempt += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+      published = getPublishedStoryMapSnapshot(sessionId);
+    }
+    assert.equal(published?.throughTurnId, 1);
+
+    const secondResponse = await POST(
+      guideRequest({
+        message: "它会照亮小城的街道",
+        history: [
+          { role: "user", content: "我做了一个会发光的屋子" },
+          { role: "assistant", content: firstSelection.question },
+        ],
+        sessionId,
+        turnId: 2,
+        v2State: firstDone.v2State,
+        hookProgress: firstDone.hookProgress,
+      }),
+    );
+    const secondDone = parseEvents(await secondResponse.text()).at(-1);
+    assert.equal(secondDone.debug.decisionStatus, "ok");
+    assert.equal(secondDone.decision.hookSelection.focus, mapSelection.focus);
+    assert.match(
+      sentModelBodies.at(-1).messages[0].content,
+      /"need":"屋子发光的原因"/,
+    );
+
+    const requestCountBeforeStop = sentModelBodies.length;
+    const thirdResponse = await POST(
+      guideRequest({
+        message: "因为它会收集白天的阳光",
+        history: [
+          { role: "user", content: "我做了一个会发光的屋子" },
+          { role: "assistant", content: firstSelection.question },
+          { role: "user", content: "它会照亮小城的街道" },
+          { role: "assistant", content: mapSelection.question },
+        ],
+        sessionId,
+        turnId: 3,
+        v2State: secondDone.v2State,
+        hookProgress: secondDone.hookProgress,
+      }),
+    );
+    const thirdEvents = parseEvents(await thirdResponse.text());
+    const thirdDone = thirdEvents.at(-1);
+    const thirdReply = thirdEvents
+      .filter((event) => event.type === "delta")
+      .map((event) => event.text)
+      .join("");
+
+    assert.equal(sentModelBodies.length, requestCountBeforeStop);
+    assert.equal(thirdDone.decision.nextMove, "WRAP_UP");
+    assert.equal(thirdDone.hookProgress.phase, "WRAP");
+    assert.equal(thirdDone.hookProgress.activeHookId, null);
+    assert.equal(/[?？]/.test(thirdReply), false);
+    assert.match(thirdReply, /重要部分.*完整/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    restoreTestEnv(originalEnv);
+  }
+});
+
 function parseEvents(responseText) {
   return responseText
     .trim()
@@ -592,6 +743,7 @@ function captureEnv() {
     apiKey: process.env.MODEL_API_KEY,
     baseURL: process.env.MODEL_BASE_URL,
     model: process.env.MODEL_ID,
+    storyMapBackgroundEnabled: process.env.STORY_MAP_BACKGROUND_ENABLED,
   };
 }
 
@@ -605,6 +757,10 @@ function restoreTestEnv(original) {
   restoreEnv("MODEL_API_KEY", original.apiKey);
   restoreEnv("MODEL_BASE_URL", original.baseURL);
   restoreEnv("MODEL_ID", original.model);
+  restoreEnv(
+    "STORY_MAP_BACKGROUND_ENABLED",
+    original.storyMapBackgroundEnabled,
+  );
 }
 
 function restoreEnv(name, value) {

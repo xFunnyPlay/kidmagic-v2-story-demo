@@ -209,6 +209,39 @@ test("purpose: once the third story area is answered Coverage cannot create D1",
   );
 });
 
+test("purpose: a published Story Map target may continue Coverage after the old three-area threshold", () => {
+  const selection = {
+    mode: "NEW_COVERAGE",
+    targetHookId: null,
+    hookType: "EMOTION_CAUSE",
+    anchor: "觉得很孤单",
+    focus: "蒙面大侠感到孤单的原因",
+    question: "蒙面大侠为什么会觉得很孤单呀？",
+  };
+  const result = parseHookAwareTurnDecision(
+    JSON.stringify(
+      newHookDecision({
+        previousHookOutcome: "ANSWERED",
+        hookSelection: selection,
+        reply: selection.question,
+      }),
+    ),
+  );
+  assert.equal(result.status, "ok");
+
+  assert.deepEqual(
+    assessHookAwareDecision(result.decision, {
+      ...BASE_CONTEXT,
+      hookProgress: coverageReadyAfterCurrentAnswer(),
+      storyMapTargetActive: true,
+    }),
+    {
+      accepted: true,
+      reason: "new_hook_allowed",
+    },
+  );
+});
+
 test("purpose: once Coverage is ready the same child turn may enter A2", () => {
   const decision = {
     previousHookOutcome: "ANSWERED",

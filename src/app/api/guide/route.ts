@@ -18,6 +18,14 @@ import {
   buildHookAwareSystemPrompt,
 } from "../../../lib/hook-prompt.ts";
 import { normalizeStoryScenario } from "../../../lib/story-scenario.ts";
+import {
+  getPublishedStoryMapSnapshot,
+  submitInitialStoryMapPlanning,
+} from "../../../lib/story-map-background-service.ts";
+import {
+  decisionMatchesStoryMapTarget,
+  selectPublishedStoryMapGuidance,
+} from "../../../lib/story-map-guidance.ts";
 import type {
   ChatMessage,
   GuideRequest,
@@ -94,6 +102,19 @@ export async function POST(request: Request) {
   }
 
   const history = sanitizeHistory(body.history);
+  submitInitialStoryMapPlanning({
+    sessionId: body.sessionId.trim(),
+    turnId,
+    childText,
+    systemContext: JSON.stringify({
+      background: scenario.background,
+      creativeTask: scenario.creativeTask,
+    }),
+  });
+  const storyMapGuidance = selectPublishedStoryMapGuidance(
+    getPublishedStoryMapSnapshot(body.sessionId.trim()),
+    hookProgress,
+  );
   const fastAcknowledgement = fastAcknowledgementForContract(
     selection.contract,
   );
@@ -102,6 +123,7 @@ export async function POST(request: Request) {
     hookProgress,
     fastAcknowledgement,
     explicitStop: selection.contract.move === "CLOSE",
+    storyMapTarget: storyMapGuidance.target,
   });
   const modelRequest = buildHookAwareModelRequest({
     model,
@@ -140,6 +162,7 @@ export async function POST(request: Request) {
         selection,
         hookProgress,
         fastAcknowledgement,
+        storyMapGuidance,
       });
     },
   });
@@ -169,6 +192,7 @@ type StreamModelInput = {
   selection: ReturnType<typeof selectTurnContract>;
   hookProgress: HookProgressState;
   fastAcknowledgement: string;
+  storyMapGuidance: ReturnType<typeof selectPublishedStoryMapGuidance>;
 };
 
 async function streamModelReply(input: StreamModelInput): Promise<void> {
@@ -187,6 +211,7 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
     selection,
     hookProgress,
     fastAcknowledgement,
+    storyMapGuidance,
   } = input;
   const modelStartedAt = performance.now();
   enqueueEvent(controller, encoder, {
@@ -202,10 +227,13 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
   let decisionReason: string | null = null;
   let error: string | null = null;
 
-  const localClosingDecision = buildLocalClosingDecision(
-    selection.contract,
-    hookProgress,
-  );
+  const localClosingDecision =
+    buildLocalClosingDecision(selection.contract, hookProgress) ??
+    buildStoryMapClosingDecision(
+      selection.contract,
+      hookProgress,
+      storyMapGuidance,
+    );
   if (localClosingDecision) {
     const transition = applyHookAwareDecision(
       hookProgress,
@@ -237,13 +265,22 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
         );
         const parsed = parseHookAwareTurnDecision(content);
         if (parsed.status === "ok") {
-          const assessment = assessHookAwareDecision(parsed.decision, {
-            childText,
-            history,
-            scenario,
-            hookProgress,
-            explicitStop: false,
-          });
+          const storyMapAccepted =
+            storyMapGuidance.status !== "target" ||
+            decisionMatchesStoryMapTarget(
+              parsed.decision,
+              storyMapGuidance.target,
+            );
+          const assessment = storyMapAccepted
+            ? assessHookAwareDecision(parsed.decision, {
+                childText,
+                history,
+                scenario,
+                hookProgress,
+                explicitStop: false,
+                storyMapTargetActive: storyMapGuidance.status === "target",
+              })
+            : { accepted: false as const, reason: "story_map_target_mismatch" };
           if (assessment.accepted) {
             const transition = applyHookAwareDecision(
               hookProgress,
@@ -345,6 +382,27 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
     totalLatencyMs: debug.totalLatencyMs,
     error,
   });
+}
+
+function buildStoryMapClosingDecision(
+  contract: ReturnType<typeof selectTurnContract>["contract"],
+  hookProgress: HookProgressState,
+  guidance: ReturnType<typeof selectPublishedStoryMapGuidance>,
+): HookAwareTurnDecision | null {
+  if (guidance.status !== "exhausted" || contract.move === "CLOSE") {
+    return null;
+  }
+  const previousHookOutcome = hookProgress.activeHookId
+    ? contract.acknowledgement === "STUCK"
+      ? "UNCERTAIN"
+      : "ANSWERED"
+    : "NOT_APPLICABLE";
+  return {
+    previousHookOutcome,
+    nextMove: "WRAP_UP",
+    hookSelection: null,
+    reply: "我们已经把这个故事的重要部分想得很完整啦，我先帮你整理到这里。",
+  };
 }
 
 function buildLocalClosingDecision(

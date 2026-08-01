@@ -60,6 +60,34 @@ test("Prompt 提供真实 active hook 的 ID、focus、状态和旧问题", () =
   assert.match(result, /"coverageQuestion":"旅行者是怎么来到这座小岛的？"/);
 });
 
+test("已发布 Story Map 目标要求模型逐字使用服务端选定的 anchor 和 focus", () => {
+  const result = prompt({
+    storyMapTarget: {
+      id: "item-1",
+      kind: "ACTION_CAUSE",
+      importance: "HELPFUL",
+      purpose: "ANCHOR_EXPLANATION",
+      source: "CHILD_DIRECT",
+      anchorQuote: "旅行者带着一把钥匙",
+      need: "旅行者带钥匙的原因",
+      status: "MISSING",
+      evidenceQuote: null,
+      directlyUsable: true,
+      childElaboration: true,
+      askCount: 0,
+      createdTurnId: 1,
+      updatedTurnId: 1,
+    },
+  });
+
+  assert.match(result, /后台 Story Map 本轮目标/);
+  assert.match(result, /"anchorQuote":"旅行者带着一把钥匙"/);
+  assert.match(result, /"need":"旅行者带钥匙的原因"/);
+  assert.match(result, /anchor 必须逐字等于 anchorQuote/);
+  assert.match(result, /focus 必须逐字等于 need/);
+  assert.match(result, /优先于固定覆盖面和第二层切换规则/);
+});
+
 test("Prompt 明确禁止回答后继续追问为什么的为什么", () => {
   const result = prompt();
   assert.match(result, /禁止把儿童刚给出的原因继续追问成“这个原因又为什么”/);

@@ -384,3 +384,38 @@ test("purpose: stale analysis cannot overwrite a newer story map", () => {
   assert.equal(stale.reason, "stale_turn");
   assert.deepEqual(stale.state, current.state);
 });
+
+test("purpose: a story gap already asked by the dialogue is excluded from the next selection", () => {
+  const applied = applyStoryMapAnalysis(
+    INITIAL_STORY_MAP_STATE,
+    {
+      childText: "角色戴着面罩，并且乘飞船来到这里。",
+      known: [],
+      missing: [
+        {
+          kind: "ACTION_CAUSE",
+          importance: "HELPFUL",
+          purpose: "ANCHOR_EXPLANATION",
+          source: "CHILD_DIRECT",
+          anchorQuote: "戴着面罩",
+          need: "角色戴面罩的原因",
+          directlyUsable: true,
+        },
+        {
+          kind: "EVENT",
+          importance: "HELPFUL",
+          purpose: "STORY_CONTINUITY",
+          source: "CHILD_DIRECT",
+          anchorQuote: "乘飞船来到这里",
+          need: "角色乘飞船时发生的关键事情",
+          directlyUsable: true,
+        },
+      ],
+    },
+    1,
+  );
+  assert.equal(applied.applied, true);
+
+  const next = selectNextStoryItem(applied.state, [" 角色戴面罩的原因 "]);
+  assert.equal(next?.need, "角色乘飞船时发生的关键事情");
+});

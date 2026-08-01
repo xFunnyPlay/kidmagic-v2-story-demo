@@ -79,6 +79,7 @@ export type HookDecisionContext = {
   scenario: StoryScenario;
   hookProgress: HookProgressState;
   explicitStop: boolean;
+  storyMapTargetActive?: boolean;
 };
 
 export type HookDecisionAssessment =
@@ -215,7 +216,10 @@ export function assessHookAwareDecision(
     if (context.hookProgress.phase !== "COVERAGE") {
       return rejected("wrong_phase");
     }
-    if (coverageReadiness.readyForExpansion) {
+    if (
+      coverageReadiness.readyForExpansion &&
+      !context.storyMapTargetActive
+    ) {
       return rejected("coverage_ready_for_expansion");
     }
     if (

@@ -263,9 +263,20 @@ export function applyStoryMapAnalysis(
 
 export function selectNextStoryItem(
   previousState: unknown,
+  excludedNeeds: string[] = [],
 ): StoryInformationItem | null {
   const state = normalizeStoryMapState(previousState);
-  const eligible = state.items.filter(isWorthAsking).sort(compareQuestionValue);
+  const excluded = new Set(
+    excludedNeeds
+      .filter((need): need is string => typeof need === "string")
+      .map(comparable)
+      .filter(Boolean),
+  );
+  const eligible = state.items
+    .filter(
+      (item) => isWorthAsking(item) && !excluded.has(comparable(item.need)),
+    )
+    .sort(compareQuestionValue);
   return eligible.length > 0 ? structuredClone(eligible[0]) : null;
 }
 
