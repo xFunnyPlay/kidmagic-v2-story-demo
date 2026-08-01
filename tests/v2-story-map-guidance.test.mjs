@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  buildStoryMapRecoveryDecision,
   decisionMatchesStoryMapTarget,
   selectPublishedStoryMapGuidance,
 } from "../src/lib/story-map-guidance.ts";
@@ -113,4 +114,50 @@ test("purpose: the visible model decision must use the exact server Story Map ta
     ),
     false,
   );
+});
+
+test("purpose: a model failure can recover with the exact published Story Map target", () => {
+  const decision = buildStoryMapRecoveryDecision(
+    TARGET,
+    {
+      move: "GUIDE",
+      acknowledgement: "NORMAL",
+      guidance: { enabled: true, dimension: "STORY_HOOK", style: "STORY_HOOK" },
+      questionBudget: 1,
+      supportLevel: 0,
+      anchor: "儿童本轮回答",
+      reason: "grounded_creative_guidance",
+    },
+    progress(["已经回答的其他故事点"]),
+  );
+
+  assert.equal(decision.previousHookOutcome, "NOT_APPLICABLE");
+  assert.equal(decision.nextMove, "ASK_NEW_HOOK");
+  assert.equal(decision.hookSelection.anchor, TARGET.anchorQuote);
+  assert.equal(decision.hookSelection.focus, TARGET.need);
+  assert.equal(decision.hookSelection.hookType, "FEATURE_REASON");
+  assert.equal(decision.reply, "关于“戴着面罩”，角色戴面罩的原因是什么呀？");
+  assert.equal(decisionMatchesStoryMapTarget(decision, TARGET), true);
+});
+
+test("purpose: recovery resolves an active unanswered hook before asking the next map target", () => {
+  const activeProgress = progress(["已经问过的故事点"]);
+  activeProgress.activeHookId = "hook-1";
+  activeProgress.hooks[0].status = "COVERAGE_ASKED";
+  const decision = buildStoryMapRecoveryDecision(
+    { ...TARGET, need: "角色为什么戴着面罩" },
+    {
+      move: "GUIDE",
+      acknowledgement: "STUCK",
+      guidance: { enabled: true, dimension: "STORY_HOOK", style: "STORY_HOOK" },
+      questionBudget: 1,
+      supportLevel: 0,
+      anchor: "不知道",
+      reason: "stuck_once",
+    },
+    activeProgress,
+  );
+
+  assert.equal(decision.previousHookOutcome, "UNCERTAIN");
+  assert.equal(decision.reply, "角色为什么戴着面罩呀？");
 });

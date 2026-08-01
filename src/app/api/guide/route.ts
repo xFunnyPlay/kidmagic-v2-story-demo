@@ -23,6 +23,7 @@ import {
   submitInitialStoryMapPlanning,
 } from "../../../lib/story-map-background-service.ts";
 import {
+  buildStoryMapRecoveryDecision,
   decisionMatchesStoryMapTarget,
   selectPublishedStoryMapGuidance,
 } from "../../../lib/story-map-guidance.ts";
@@ -335,6 +336,42 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
       type: "delta",
       text: modelContinuation,
     });
+  }
+
+  if (!modelContinuation.trim() && storyMapGuidance.status === "target") {
+    const recoveryDecision = buildStoryMapRecoveryDecision(
+      storyMapGuidance.target,
+      selection.contract,
+      hookProgress,
+    );
+    const recoveryAssessment = assessHookAwareDecision(recoveryDecision, {
+      childText,
+      history,
+      scenario,
+      hookProgress,
+      explicitStop: false,
+      storyMapTargetActive: true,
+    });
+    if (recoveryAssessment.accepted) {
+      const recoveryTransition = applyHookAwareDecision(
+        hookProgress,
+        recoveryDecision,
+        turnId,
+        childText,
+      );
+      if (recoveryTransition.applied) {
+        const originalFailure = `${decisionStatus}:${decisionReason ?? "unknown"}`;
+        decision = recoveryDecision;
+        nextHookProgress = recoveryTransition.state;
+        decisionStatus = "ok";
+        decisionReason = `story_map_recovery:${originalFailure}`;
+        modelContinuation = recoveryDecision.reply;
+        enqueueEvent(controller, encoder, {
+          type: "delta",
+          text: modelContinuation,
+        });
+      }
+    }
   }
 
   if (!modelContinuation.trim()) {
