@@ -3,7 +3,9 @@ import test from "node:test";
 
 import {
   buildStoryMapRecoveryDecision,
+  coveredTargetsBeforeSelection,
   decisionMatchesStoryMapTarget,
+  findMatchingStoryMapTarget,
   selectPublishedStoryMapGuidance,
 } from "../src/lib/story-map-guidance.ts";
 
@@ -69,7 +71,7 @@ test("purpose: an unpublished background result cannot control the current quest
       { ...snapshot(), status: "running", throughTurnId: 0 },
       progress(),
     ),
-    { status: "unavailable", target: null },
+    { status: "unavailable", target: null, candidates: [] },
   );
 });
 
@@ -77,12 +79,41 @@ test("purpose: a published unused story gap becomes the next exact target", () =
   const guidance = selectPublishedStoryMapGuidance(snapshot(), progress());
   assert.equal(guidance.status, "target");
   assert.equal(guidance.target.need, TARGET.need);
+  assert.deepEqual(guidance.candidates.map((item) => item.id), [TARGET.id]);
 });
 
 test("purpose: consuming every valuable map gap makes guidance exhausted", () => {
   assert.deepEqual(
     selectPublishedStoryMapGuidance(snapshot(), progress([TARGET.need])),
-    { status: "exhausted", target: null },
+    { status: "exhausted", target: null, candidates: [] },
+  );
+});
+
+test("purpose: selecting a later exact candidate identifies earlier needs as already covered", () => {
+  const second = {
+    ...TARGET,
+    id: "item-2",
+    anchorQuote: "来到月球",
+    need: "角色来到月球的方式",
+  };
+  const decision = {
+    previousHookOutcome: "ANSWERED",
+    nextMove: "ASK_NEW_HOOK",
+    hookSelection: {
+      mode: "NEW_COVERAGE",
+      targetHookId: null,
+      hookType: "ACTION_PROCESS",
+      anchor: second.anchorQuote,
+      focus: second.need,
+      question: "角色是怎么来到月球的呀？",
+    },
+    reply: "角色是怎么来到月球的呀？",
+  };
+
+  assert.equal(findMatchingStoryMapTarget(decision, [TARGET, second])?.id, "item-2");
+  assert.deepEqual(
+    coveredTargetsBeforeSelection([TARGET, second], second).map((item) => item.id),
+    ["item-1"],
   );
 });
 

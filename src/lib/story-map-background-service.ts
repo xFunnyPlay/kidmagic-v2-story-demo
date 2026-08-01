@@ -67,6 +67,21 @@ export function getPublishedStoryMapSnapshot(
   return runtime.getSnapshot(sessionId);
 }
 
+export function completePublishedStoryMapItems(input: {
+  sessionId: string;
+  itemIds: string[];
+  childText: string;
+  turnId: number;
+}): boolean {
+  if (!isStoryMapBackgroundEnabled()) return false;
+  return runtime.completeItems(
+    input.sessionId,
+    input.itemIds,
+    input.childText,
+    input.turnId,
+  );
+}
+
 export function resetPublishedStoryMap(sessionId: string): void {
   runtime.reset(sessionId);
 }

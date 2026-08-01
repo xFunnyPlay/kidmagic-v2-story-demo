@@ -19,12 +19,14 @@ import {
 } from "../../../lib/hook-prompt.ts";
 import { normalizeStoryScenario } from "../../../lib/story-scenario.ts";
 import {
+  completePublishedStoryMapItems,
   getPublishedStoryMapSnapshot,
   submitInitialStoryMapPlanning,
 } from "../../../lib/story-map-background-service.ts";
 import {
   buildStoryMapRecoveryDecision,
-  decisionMatchesStoryMapTarget,
+  coveredTargetsBeforeSelection,
+  findMatchingStoryMapTarget,
   selectPublishedStoryMapGuidance,
 } from "../../../lib/story-map-guidance.ts";
 import type {
@@ -87,6 +89,7 @@ export async function POST(request: Request) {
   }
 
   const childText = body.message.trim();
+  const sessionId = body.sessionId.trim();
   const turnId = body.turnId;
   const hookProgress = normalizeHookProgressState(body.hookProgress);
   if (turnId <= hookProgress.lastUpdatedTurnId) {
@@ -104,7 +107,7 @@ export async function POST(request: Request) {
 
   const history = sanitizeHistory(body.history);
   submitInitialStoryMapPlanning({
-    sessionId: body.sessionId.trim(),
+    sessionId,
     turnId,
     childText,
     systemContext: JSON.stringify({
@@ -113,7 +116,7 @@ export async function POST(request: Request) {
     }),
   });
   const storyMapGuidance = selectPublishedStoryMapGuidance(
-    getPublishedStoryMapSnapshot(body.sessionId.trim()),
+    getPublishedStoryMapSnapshot(sessionId),
     hookProgress,
   );
   const fastAcknowledgement = fastAcknowledgementForContract(
@@ -124,7 +127,7 @@ export async function POST(request: Request) {
     hookProgress,
     fastAcknowledgement,
     explicitStop: selection.contract.move === "CLOSE",
-    storyMapTarget: storyMapGuidance.target,
+    storyMapTargets: storyMapGuidance.candidates,
   });
   const modelRequest = buildHookAwareModelRequest({
     model,
@@ -159,6 +162,7 @@ export async function POST(request: Request) {
         requestInputChars,
         modelRequest,
         scenario,
+        sessionId,
         turnId,
         selection,
         hookProgress,
@@ -189,6 +193,7 @@ type StreamModelInput = {
   requestInputChars: number;
   modelRequest: ReturnType<typeof buildHookAwareModelRequest>;
   scenario: NonNullable<ReturnType<typeof normalizeStoryScenario>>;
+  sessionId: string;
   turnId: number;
   selection: ReturnType<typeof selectTurnContract>;
   hookProgress: HookProgressState;
@@ -208,6 +213,7 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
     requestInputChars,
     modelRequest,
     scenario,
+    sessionId,
     turnId,
     selection,
     hookProgress,
@@ -266,12 +272,15 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
         );
         const parsed = parseHookAwareTurnDecision(content);
         if (parsed.status === "ok") {
+          const matchingStoryMapTarget =
+            storyMapGuidance.status === "target"
+              ? findMatchingStoryMapTarget(
+                  parsed.decision,
+                  storyMapGuidance.candidates,
+                )
+              : null;
           const storyMapAccepted =
-            storyMapGuidance.status !== "target" ||
-            decisionMatchesStoryMapTarget(
-              parsed.decision,
-              storyMapGuidance.target,
-            );
+            storyMapGuidance.status !== "target" || matchingStoryMapTarget;
           const assessment = storyMapAccepted
             ? assessHookAwareDecision(parsed.decision, {
                 childText,
@@ -295,6 +304,23 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
               decisionStatus = "ok";
               decisionReason = transition.reason;
               modelContinuation = decision.reply;
+              if (
+                matchingStoryMapTarget &&
+                storyMapGuidance.status === "target"
+              ) {
+                const coveredTargets = coveredTargetsBeforeSelection(
+                  storyMapGuidance.candidates,
+                  matchingStoryMapTarget,
+                );
+                if (coveredTargets.length > 0) {
+                  completePublishedStoryMapItems({
+                    sessionId,
+                    itemIds: coveredTargets.map((target) => target.id),
+                    childText,
+                    turnId,
+                  });
+                }
+              }
             } else {
               decisionStatus = "quality_rejected";
               decisionReason = transition.detail

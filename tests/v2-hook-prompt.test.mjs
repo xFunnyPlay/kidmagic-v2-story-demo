@@ -83,9 +83,10 @@ test("已发布 Story Map 目标要求模型逐字使用服务端选定的 ancho
   assert.match(result, /后台 Story Map 本轮目标/);
   assert.match(result, /"anchorQuote":"旅行者带着一把钥匙"/);
   assert.match(result, /"need":"旅行者带钥匙的原因"/);
-  assert.match(result, /anchor 必须逐字等于 anchorQuote/);
-  assert.match(result, /focus 必须逐字等于 need/);
-  assert.match(result, /优先于固定覆盖面和第二层切换规则/);
+  assert.match(result, /anchor 必须逐字等于该候选 anchorQuote/);
+  assert.match(result, /focus 必须逐字等于该候选 need/);
+  assert.match(result, /选择第一个尚未被本轮回答说清的候选/);
+  assert.match(result, /不得因为更喜欢后面的题目而跳过前项/);
 });
 
 test("Prompt 明确禁止回答后继续追问为什么的为什么", () => {

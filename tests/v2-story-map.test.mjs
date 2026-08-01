@@ -6,6 +6,7 @@ import {
   activateStoryItem,
   applyStoryMapAnalysis,
   assessStoryMap,
+  completeStoryItems,
   normalizeStoryMapState,
   resolveActiveStoryItem,
   selectNextStoryItem,
@@ -418,4 +419,30 @@ test("purpose: a story gap already asked by the dialogue is excluded from the ne
 
   const next = selectNextStoryItem(applied.state, [" 角色戴面罩的原因 "]);
   assert.equal(next?.need, "角色乘飞船时发生的关键事情");
+});
+
+test("purpose: a child answer may complete an unasked map item before the next question", () => {
+  const applied = applyStoryMapAnalysis(
+    INITIAL_STORY_MAP_STATE,
+    {
+      childText: "一个角色来到月球，因为他没有朋友。",
+      known: [],
+      missing: [
+        missing({ anchorQuote: "角色", need: "角色孤单的原因" }),
+        missing({ anchorQuote: "来到月球", need: "角色来到月球的方式" }),
+      ],
+    },
+    1,
+  );
+  assert.equal(applied.applied, true);
+
+  const completed = completeStoryItems(
+    applied.state,
+    ["item-1"],
+    "他在原来的地方没有朋友。",
+    2,
+  );
+  assert.equal(completed.applied, true);
+  assert.equal(completed.state.items[0].status, "COMPLETE");
+  assert.equal(selectNextStoryItem(completed.state)?.id, "item-2");
 });

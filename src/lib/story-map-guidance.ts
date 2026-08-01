@@ -9,9 +9,13 @@ import type {
 } from "../types/v2.ts";
 
 export type PublishedStoryMapGuidance =
-  | { status: "unavailable"; target: null }
-  | { status: "target"; target: StoryInformationItem }
-  | { status: "exhausted"; target: null };
+  | { status: "unavailable"; target: null; candidates: [] }
+  | {
+      status: "target";
+      target: StoryInformationItem;
+      candidates: StoryInformationItem[];
+    }
+  | { status: "exhausted"; target: null; candidates: [] };
 
 export function selectPublishedStoryMapGuidance(
   snapshot: StoryMapBackgroundSnapshot | null,
@@ -22,14 +26,41 @@ export function selectPublishedStoryMapGuidance(
     snapshot.throughTurnId < 1 ||
     hookProgress.phase !== "COVERAGE"
   ) {
-    return { status: "unavailable", target: null };
+    return { status: "unavailable", target: null, candidates: [] };
   }
 
   const askedFocuses = hookProgress.hooks.map((hook) => hook.focus);
-  const target = selectNextStoryItem(snapshot.storyMap, askedFocuses);
-  return target
-    ? { status: "target", target }
-    : { status: "exhausted", target: null };
+  const candidates: StoryInformationItem[] = [];
+  const excludedNeeds = [...askedFocuses];
+  for (let index = 0; index < 4; index += 1) {
+    const candidate = selectNextStoryItem(snapshot.storyMap, excludedNeeds);
+    if (!candidate) break;
+    candidates.push(candidate);
+    excludedNeeds.push(candidate.need);
+  }
+  return candidates.length > 0
+    ? { status: "target", target: candidates[0], candidates }
+    : { status: "exhausted", target: null, candidates: [] };
+}
+
+export function findMatchingStoryMapTarget(
+  decision: HookAwareTurnDecision,
+  targets: StoryInformationItem[],
+): StoryInformationItem | null {
+  return (
+    targets.find((target) => decisionMatchesStoryMapTarget(decision, target)) ??
+    null
+  );
+}
+
+export function coveredTargetsBeforeSelection(
+  targets: StoryInformationItem[],
+  selectedTarget: StoryInformationItem,
+): StoryInformationItem[] {
+  const selectedIndex = targets.findIndex(
+    (target) => target.id === selectedTarget.id,
+  );
+  return selectedIndex > 0 ? targets.slice(0, selectedIndex) : [];
 }
 
 export function decisionMatchesStoryMapTarget(

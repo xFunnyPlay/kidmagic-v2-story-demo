@@ -1,6 +1,7 @@
 import {
   INITIAL_STORY_MAP_STATE,
   applyStoryMapAnalysis,
+  completeStoryItems,
   normalizeStoryMapState,
 } from "./story-map.ts";
 import type {
@@ -131,6 +132,29 @@ export class StoryMapBackgroundRuntime {
       error: session.error,
       storyMap: session.storyMap,
     });
+  }
+
+  completeItems(
+    sessionId: string,
+    itemIds: string[],
+    childText: string,
+    turnId: number,
+  ): boolean {
+    const normalizedSessionId = normalizeText(sessionId);
+    const session = normalizedSessionId
+      ? this.#sessions.get(normalizedSessionId)
+      : undefined;
+    if (!session) return false;
+
+    const completed = completeStoryItems(
+      session.storyMap,
+      itemIds,
+      childText,
+      turnId,
+    );
+    if (!completed.applied) return false;
+    session.storyMap = normalizeStoryMapState(completed.state);
+    return true;
   }
 
   reset(sessionId: string): void {

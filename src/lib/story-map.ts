@@ -354,6 +354,60 @@ export function resolveActiveStoryItem(
   };
 }
 
+export function completeStoryItems(
+  previousState: unknown,
+  itemIds: string[],
+  childText: string,
+  turnId: number,
+): { applied: boolean; state: StoryMapState; reason: string } {
+  const state = normalizeStoryMapState(previousState);
+  if (!positiveInteger(turnId)) return unchanged(state, "invalid_turn");
+  if (turnId <= state.lastUpdatedTurnId) return unchanged(state, "stale_turn");
+
+  const evidenceQuote = normalizeText(childText);
+  if (!evidenceQuote) return unchanged(state, "answer_required");
+  const requestedIds = new Set(
+    Array.isArray(itemIds)
+      ? itemIds.filter(
+          (id): id is string =>
+            typeof id === "string" && Boolean(id.trim()),
+        )
+      : [],
+  );
+  if (requestedIds.size === 0) return unchanged(state, "items_required");
+
+  let completedCount = 0;
+  const items = state.items.map((item) => {
+    if (
+      !requestedIds.has(item.id) ||
+      (item.status !== "MISSING" && item.status !== "UNCERTAIN")
+    ) {
+      return item;
+    }
+    completedCount += 1;
+    return {
+      ...item,
+      status: "COMPLETE" as const,
+      evidenceQuote,
+      updatedTurnId: turnId,
+    };
+  });
+  if (completedCount === 0) return unchanged(state, "items_not_askable");
+
+  return {
+    applied: true,
+    reason: "items_completed",
+    state: {
+      ...state,
+      activeItemId: requestedIds.has(state.activeItemId ?? "")
+        ? null
+        : state.activeItemId,
+      lastUpdatedTurnId: turnId,
+      items,
+    },
+  };
+}
+
 export function assessStoryMap(previousState: unknown): StoryMapAssessment {
   const state = normalizeStoryMapState(previousState);
   const nextItem = selectNextStoryItem(state);
