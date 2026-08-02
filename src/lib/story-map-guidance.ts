@@ -102,6 +102,25 @@ export function buildStoryMapRecoveryDecision(
   };
 }
 
+export function selectAcceptableStoryMapRecovery(
+  targets: StoryInformationItem[],
+  contract: TurnContract,
+  hookProgress: HookProgressState,
+  accepts: (decision: HookAwareTurnDecision) => boolean,
+): { target: StoryInformationItem; decision: HookAwareTurnDecision } | null {
+  for (const target of targets) {
+    const decision = buildStoryMapRecoveryDecision(
+      target,
+      contract,
+      hookProgress,
+    );
+    if (accepts(decision)) {
+      return { target, decision };
+    }
+  }
+  return null;
+}
+
 function recoveryQuestion(target: StoryInformationItem): string {
   const anchor = cleanQuestionText(target.anchorQuote);
   const need = cleanQuestionText(target.need);

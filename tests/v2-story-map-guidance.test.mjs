@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   buildStoryMapRecoveryDecision,
   decisionMatchesStoryMapTarget,
+  selectAcceptableStoryMapRecovery,
   selectPublishedStoryMapGuidance,
 } from "../src/lib/story-map-guidance.ts";
 
@@ -229,4 +230,51 @@ test("purpose: recovery resolves an active unanswered hook before asking the nex
 
   assert.equal(decision.previousHookOutcome, "UNCERTAIN");
   assert.equal(decision.reply, "角色为什么戴着面罩呀？");
+});
+
+test("purpose: a rejected first map target falls through to the next useful target", () => {
+  const lowValueNameTarget = {
+    ...TARGET,
+    id: "item-name",
+    kind: "CHARACTER",
+    purpose: "CHARACTER_DEPTH",
+    anchorQuote: "蒙面大侠",
+    need: "角色的名字",
+  };
+  const recovery = selectAcceptableStoryMapRecovery(
+    [lowValueNameTarget, TARGET],
+    {
+      move: "GUIDE",
+      acknowledgement: "NORMAL",
+      guidance: { enabled: true, dimension: "STORY_HOOK", style: "STORY_HOOK" },
+      questionBudget: 1,
+      supportLevel: 0,
+      anchor: "儿童本轮回答",
+      reason: "grounded_creative_guidance",
+    },
+    progress(),
+    (decision) => decision.hookSelection?.focus !== "角色的名字",
+  );
+
+  assert.equal(recovery?.target.id, TARGET.id);
+  assert.equal(recovery?.decision.hookSelection?.focus, TARGET.need);
+});
+
+test("purpose: no recovery is returned when every remaining map target is low value", () => {
+  const recovery = selectAcceptableStoryMapRecovery(
+    [TARGET],
+    {
+      move: "GUIDE",
+      acknowledgement: "NORMAL",
+      guidance: { enabled: true, dimension: "STORY_HOOK", style: "STORY_HOOK" },
+      questionBudget: 1,
+      supportLevel: 0,
+      anchor: "儿童本轮回答",
+      reason: "grounded_creative_guidance",
+    },
+    progress(),
+    () => false,
+  );
+
+  assert.equal(recovery, null);
 });

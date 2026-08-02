@@ -24,8 +24,8 @@ import {
   submitInitialStoryMapPlanning,
 } from "../../../lib/story-map-background-service.ts";
 import {
-  buildStoryMapRecoveryDecision,
   findMatchingStoryMapTarget,
+  selectAcceptableStoryMapRecovery,
   selectPublishedStoryMapGuidance,
 } from "../../../lib/story-map-guidance.ts";
 import type {
@@ -242,6 +242,10 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
   let decisionStatus: StreamDebug["decisionStatus"] = "upstream_error";
   let decisionReason: string | null = null;
   let error: string | null = null;
+  let selectedStoryMapNeed =
+    storyMapGuidance.status === "target"
+      ? storyMapGuidance.target.need
+      : null;
 
   const localClosingDecision =
     buildLocalClosingDecision(selection.contract, hookProgress) ??
@@ -313,6 +317,9 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
               nextHookProgress = transition.state;
               decisionStatus = "ok";
               decisionReason = transition.reason;
+              if (matchingStoryMapTarget) {
+                selectedStoryMapNeed = matchingStoryMapTarget.need;
+              }
               modelContinuation = decision.reply;
             } else {
               decisionStatus = "quality_rejected";
@@ -358,34 +365,62 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
   }
 
   if (!modelContinuation.trim() && storyMapGuidance.status === "target") {
-    const recoveryDecision = buildStoryMapRecoveryDecision(
-      storyMapGuidance.target,
+    const recovery = selectAcceptableStoryMapRecovery(
+      storyMapGuidance.candidates,
       selection.contract,
       hookProgress,
+      (candidate) =>
+        assessHookAwareDecision(candidate, {
+          childText,
+          childContext,
+          history,
+          scenario,
+          hookProgress,
+          explicitStop: false,
+          storyMapTargetActive: true,
+        }).accepted,
     );
-    const recoveryAssessment = assessHookAwareDecision(recoveryDecision, {
-      childText,
-      childContext,
-      history,
-      scenario,
-      hookProgress,
-      explicitStop: false,
-      storyMapTargetActive: true,
-    });
-    if (recoveryAssessment.accepted) {
+    if (recovery) {
       const recoveryTransition = applyHookAwareDecision(
         hookProgress,
-        recoveryDecision,
+        recovery.decision,
         turnId,
         childText,
       );
       if (recoveryTransition.applied) {
         const originalFailure = `${decisionStatus}:${decisionReason ?? "unknown"}`;
-        decision = recoveryDecision;
+        decision = recovery.decision;
         nextHookProgress = recoveryTransition.state;
         decisionStatus = "ok";
         decisionReason = `story_map_recovery:${originalFailure}`;
-        modelContinuation = recoveryDecision.reply;
+        selectedStoryMapNeed = recovery.target.need;
+        error = null;
+        modelContinuation = recovery.decision.reply;
+        enqueueEvent(controller, encoder, {
+          type: "delta",
+          text: modelContinuation,
+        });
+      }
+    } else {
+      const closingDecision = buildNoUsableStoryMapTargetClosingDecision(
+        selection.contract,
+        hookProgress,
+      );
+      const closingTransition = applyHookAwareDecision(
+        hookProgress,
+        closingDecision,
+        turnId,
+        childText,
+      );
+      if (closingTransition.applied) {
+        const originalFailure = `${decisionStatus}:${decisionReason ?? "unknown"}`;
+        decision = closingDecision;
+        nextHookProgress = closingTransition.state;
+        decisionStatus = "ok";
+        decisionReason = `story_map_no_acceptable_target:${originalFailure}`;
+        selectedStoryMapNeed = null;
+        error = null;
+        modelContinuation = closingDecision.reply;
         enqueueEvent(controller, encoder, {
           type: "delta",
           text: modelContinuation,
@@ -417,10 +452,7 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
     storyMapTotalItemCount: storyMapSnapshot?.storyMap.items.length ?? 0,
     storyMapGuidanceStatus: storyMapGuidance.status,
     storyMapCandidateCount: storyMapGuidance.candidates.length,
-    storyMapSelectedNeed:
-      storyMapGuidance.status === "target"
-        ? storyMapGuidance.target.need
-        : null,
+    storyMapSelectedNeed: selectedStoryMapNeed,
     decisionStatus,
     decisionReason,
     error,
@@ -472,6 +504,13 @@ function buildStoryMapClosingDecision(
   if (guidance.status !== "exhausted" || contract.move === "CLOSE") {
     return null;
   }
+  return buildNoUsableStoryMapTargetClosingDecision(contract, hookProgress);
+}
+
+function buildNoUsableStoryMapTargetClosingDecision(
+  contract: ReturnType<typeof selectTurnContract>["contract"],
+  hookProgress: HookProgressState,
+): HookAwareTurnDecision {
   const previousHookOutcome = hookProgress.activeHookId
     ? contract.acknowledgement === "STUCK"
       ? "UNCERTAIN"
