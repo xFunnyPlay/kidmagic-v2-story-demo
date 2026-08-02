@@ -89,6 +89,52 @@ test("purpose: consuming every valuable map gap makes guidance exhausted", () =>
   );
 });
 
+test("purpose: a temporarily empty map cannot end the story while newer analysis is pending", () => {
+  assert.deepEqual(
+    selectPublishedStoryMapGuidance(
+      {
+        ...snapshot([]),
+        status: "running",
+        latestSubmittedTurnId: 2,
+        lastFinalizedTurnId: 1,
+        pendingCount: 1,
+      },
+      progress(),
+    ),
+    { status: "unavailable", target: null, candidates: [] },
+  );
+});
+
+test("purpose: an analysis error cannot be mistaken for a complete story", () => {
+  assert.deepEqual(
+    selectPublishedStoryMapGuidance(
+      {
+        ...snapshot([]),
+        status: "error",
+        latestSubmittedTurnId: 2,
+        lastFinalizedTurnId: 2,
+        error: "analysis_error",
+      },
+      progress(),
+    ),
+    { status: "unavailable", target: null, candidates: [] },
+  );
+});
+
+test("purpose: inconsistent unfinished bookkeeping cannot close the story", () => {
+  assert.deepEqual(
+    selectPublishedStoryMapGuidance(
+      {
+        ...snapshot([]),
+        latestSubmittedTurnId: 2,
+        lastFinalizedTurnId: 1,
+      },
+      progress(),
+    ),
+    { status: "unavailable", target: null, candidates: [] },
+  );
+});
+
 test("purpose: selecting a later exact candidate identifies earlier needs as already covered", () => {
   const second = {
     ...TARGET,

@@ -38,9 +38,18 @@ export function selectPublishedStoryMapGuidance(
     candidates.push(candidate);
     excludedNeeds.push(candidate.need);
   }
-  return candidates.length > 0
-    ? { status: "target", target: candidates[0], candidates }
-    : { status: "exhausted", target: null, candidates: [] };
+  if (candidates.length > 0) {
+    return { status: "target", target: candidates[0], candidates };
+  }
+
+  const backgroundSettled =
+    snapshot.status === "ready" &&
+    snapshot.pendingCount === 0 &&
+    snapshot.lastFinalizedTurnId >= snapshot.latestSubmittedTurnId;
+
+  return backgroundSettled
+    ? { status: "exhausted", target: null, candidates: [] }
+    : { status: "unavailable", target: null, candidates: [] };
 }
 
 export function findMatchingStoryMapTarget(
