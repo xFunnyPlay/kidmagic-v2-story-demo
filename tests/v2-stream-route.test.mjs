@@ -158,6 +158,59 @@ test("purpose: first child turn creates A1 with one model request", async () => 
   }
 });
 
+test("purpose: a model name question cannot reach the child after a stable label is already given", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalEnv = captureEnv();
+  setTestEnv();
+  process.env.STORY_MAP_BACKGROUND_ENABLED = "false";
+  const nameSelection = {
+    mode: "NEW_COVERAGE",
+    targetHookId: null,
+    hookType: "CHARACTER_IDENTITY",
+    anchor: "蒙面大侠",
+    focus: "蒙面大侠的名字",
+    question: "这个蒙面大侠叫什么名字呀？",
+  };
+  globalThis.fetch = async () =>
+    openAIResponse(
+      modelDecision({
+        hookSelection: nameSelection,
+        reply: nameSelection.question,
+      }),
+    );
+
+  try {
+    const { POST } = await import(
+      `../src/app/api/guide/route.ts?stable-label=${Date.now()}`
+    );
+    const response = await POST(
+      guideRequest({
+        message:
+          "亮亮遇到了一个蒙面大侠。蒙面大侠戴着面罩，后来和亮亮成了朋友。",
+        sessionId: `stable-label-${Date.now()}`,
+      }),
+    );
+    const events = parseEvents(await response.text());
+    const done = events.at(-1);
+    const visibleReply = events
+      .filter((event) => event.type === "delta")
+      .map((event) => event.text)
+      .join("");
+
+    assert.equal(done.decision, null);
+    assert.equal(done.debug.decisionStatus, "quality_rejected");
+    assert.equal(
+      done.debug.decisionReason,
+      "stable_character_label_already_available",
+    );
+    assert.doesNotMatch(visibleReply, /叫什么名字/);
+    assert.match(visibleReply, /接着讲/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    restoreTestEnv(originalEnv);
+  }
+});
+
 test("purpose: answering A1 resolves A and atomically creates a different B1", async () => {
   const originalFetch = globalThis.fetch;
   const originalEnv = captureEnv();

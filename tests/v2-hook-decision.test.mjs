@@ -135,6 +135,76 @@ test("purpose: a semantic anchor paraphrase cannot hide a valid Coverage questio
   );
 });
 
+test("purpose: a stable child-given character label cannot trigger another name question", () => {
+  const decision = newHookDecision({
+    hookSelection: {
+      mode: "NEW_COVERAGE",
+      targetHookId: null,
+      hookType: "CHARACTER_IDENTITY",
+      anchor: "蒙面大侠",
+      focus: "蒙面大侠的名字",
+      question: "那这个蒙面大侠叫什么名字呀？",
+    },
+    reply: "那这个蒙面大侠叫什么名字呀？",
+  });
+
+  assert.deepEqual(
+    assessHookAwareDecision(decision, {
+      ...BASE_CONTEXT,
+      childContext:
+        "亮亮遇到了一个蒙面大侠。蒙面大侠戴着面罩，后来和亮亮成了朋友。",
+    }),
+    {
+      accepted: false,
+      reason: "stable_character_label_already_available",
+    },
+  );
+});
+
+test("purpose: a genuinely unnamed generic character may still receive a name question", () => {
+  const decision = newHookDecision({
+    hookSelection: {
+      mode: "NEW_COVERAGE",
+      targetHookId: null,
+      hookType: "CHARACTER_IDENTITY",
+      anchor: "新角色",
+      focus: "新角色的名字",
+      question: "这个新角色叫什么名字呀？",
+    },
+    reply: "这个新角色叫什么名字呀？",
+  });
+
+  assert.deepEqual(
+    assessHookAwareDecision(decision, {
+      ...BASE_CONTEXT,
+      childContext: "一个新角色来到月球，想和亮亮交朋友。",
+    }),
+    { accepted: true, reason: "new_hook_allowed" },
+  );
+});
+
+test("purpose: an identity explicitly left as a mystery remains askable", () => {
+  const decision = newHookDecision({
+    hookSelection: {
+      mode: "NEW_COVERAGE",
+      targetHookId: null,
+      hookType: "CHARACTER_IDENTITY",
+      anchor: "守夜人",
+      focus: "守夜人的身份",
+      question: "守夜人到底是谁呀？",
+    },
+    reply: "守夜人到底是谁呀？",
+  });
+
+  assert.deepEqual(
+    assessHookAwareDecision(decision, {
+      ...BASE_CONTEXT,
+      childContext: "守夜人隐藏了身份，没有人知道守夜人是谁。",
+    }),
+    { accepted: true, reason: "new_hook_allowed" },
+  );
+});
+
 test("purpose: the new contract no longer asks the model to grade seven quality booleans", () => {
   const decision = newHookDecision();
 

@@ -291,8 +291,9 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
           const storyMapAccepted =
             storyMapGuidance.status !== "target" || matchingStoryMapTarget;
           const assessment = storyMapAccepted
-            ? assessHookAwareDecision(parsed.decision, {
+              ? assessHookAwareDecision(parsed.decision, {
                 childText,
+                childContext,
                 history,
                 scenario,
                 hookProgress,
@@ -364,6 +365,7 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
     );
     const recoveryAssessment = assessHookAwareDecision(recoveryDecision, {
       childText,
+      childContext,
       history,
       scenario,
       hookProgress,

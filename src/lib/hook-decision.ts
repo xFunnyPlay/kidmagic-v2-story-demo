@@ -75,6 +75,7 @@ export type HookDecisionParseResult =
 
 export type HookDecisionContext = {
   childText: string;
+  childContext?: string;
   history: ChatMessage[];
   scenario: StoryScenario;
   hookProgress: HookProgressState;
@@ -104,7 +105,8 @@ export type HookDecisionAssessment =
         | "target_hook_focus_mismatch"
         | "coverage_ready_for_expansion"
         | "expansion_hook_remaining"
-        | "question_repeated";
+        | "question_repeated"
+        | "stable_character_label_already_available";
     };
 
 export function parseHookAwareTurnDecision(
@@ -210,6 +212,12 @@ export function assessHookAwareDecision(
   const selection = decision.hookSelection as HookSelection;
   if (questionWasAlreadyAsked(selection.question, context.history)) {
     return rejected("question_repeated");
+  }
+  if (
+    decision.nextMove === "ASK_NEW_HOOK" &&
+    asksForKnownCharacterLabel(selection, childExpressionContext(context))
+  ) {
+    return rejected("stable_character_label_already_available");
   }
 
   if (decision.nextMove === "ASK_NEW_HOOK") {
@@ -412,6 +420,80 @@ function questionWasAlreadyAsked(
     .filter((message) => message.role === "assistant")
     .some((message) =>
       normalizeComparable(message.content).includes(normalizedQuestion)
+    );
+}
+
+function childExpressionContext(context: HookDecisionContext): string {
+  if (nonEmptyString(context.childContext)) return context.childContext;
+  return [
+    ...context.history
+      .filter((message) => message.role === "user")
+      .map((message) => message.content),
+    context.childText,
+  ]
+    .filter(nonEmptyString)
+    .join(" ");
+}
+
+function asksForKnownCharacterLabel(
+  selection: HookSelection,
+  childContext: string,
+): boolean {
+  if (!identityLabelQuestion(selection.focus, selection.question)) {
+    return false;
+  }
+  const subject = identityQuestionSubject(selection.focus, selection.question);
+  if (!subject || genericCharacterReference(subject)) return false;
+  const comparableSubject = normalizeComparable(subject);
+  if (!normalizeComparable(childContext).includes(comparableSubject)) {
+    return false;
+  }
+  return !identityExplicitlyLeftOpen(subject, childContext);
+}
+
+function identityLabelQuestion(focus: string, question: string): boolean {
+  return /(?:叫什么(?:名字|名)?|什么名字|名字(?:是|叫)?什么|怎么称呼|怎样称呼|真正的?名字|真实(?:身份|名字)|(?:到底|究竟)?是谁|是什么人)/.test(
+    `${focus} ${question}`,
+  );
+}
+
+function identityQuestionSubject(focus: string, question: string): string {
+  const focusMatch = focus.match(
+    /^(.{1,24}?)(?:的)?(?:名字|称呼|真实身份|身份)$/,
+  );
+  const questionMatch = question.match(
+    /^(.{1,24}?)(?:叫什么(?:名字|名)?|的(?:名字|称呼|真实身份|身份)|(?:到底|究竟)?是谁|是什么人)/,
+  );
+  return cleanIdentitySubject(focusMatch?.[1] ?? questionMatch?.[1] ?? "");
+}
+
+function cleanIdentitySubject(value: string): string {
+  return value
+    .trim()
+    .replace(/^(?:那|那么|所以|然后|请问)+/, "")
+    .replace(/^(?:这个|这位|那个|那位)+/, "")
+    .replace(/(?:到底|究竟)$/, "")
+    .trim();
+}
+
+function genericCharacterReference(value: string): boolean {
+  return /^(?:(?:一|某)(?:个|只|位|条|头))?(?:角色|新角色|人物|主角|主人公|朋友|新朋友|动物|小动物|人|孩子|小孩|东西|生物|家伙|它|他|她|对方)$/.test(
+    value,
+  );
+}
+
+function identityExplicitlyLeftOpen(
+  subject: string,
+  childContext: string,
+): boolean {
+  return childContext
+    .split(/[。！？!?；;\n]/)
+    .map((segment) => segment.trim())
+    .filter((segment) => segment.includes(subject))
+    .some((segment) =>
+      /(?:名字|身份|是谁).{0,10}(?:不知道|不清楚|没想好|没有想好|不肯说|是个谜)|(?:不知道|不清楚|没想好|没有想好).{0,10}(?:名字|身份|是谁)|没有名字|还没(?:有)?(?:取|想)(?:好)?名字|还没取名|身份不明|隐藏(?:了)?身份/.test(
+        segment,
+      ),
     );
 }
 
