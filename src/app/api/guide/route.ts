@@ -19,14 +19,12 @@ import {
 } from "../../../lib/hook-prompt.ts";
 import { normalizeStoryScenario } from "../../../lib/story-scenario.ts";
 import {
-  completePublishedStoryMapItems,
   getPublishedStoryMapSnapshot,
   submitIncrementalStoryMapPlanning,
   submitInitialStoryMapPlanning,
 } from "../../../lib/story-map-background-service.ts";
 import {
   buildStoryMapRecoveryDecision,
-  coveredTargetsBeforeSelection,
   findMatchingStoryMapTarget,
   selectPublishedStoryMapGuidance,
 } from "../../../lib/story-map-guidance.ts";
@@ -55,6 +53,8 @@ const client =
 
 const MAX_MESSAGE_CHARS = 2000;
 const HISTORY_LIMIT = 6;
+const STORY_MAP_CHILD_HISTORY_LIMIT = 20;
+const STORY_MAP_CHILD_CONTEXT_CHARS = 6000;
 
 export async function POST(request: Request) {
   const requestReceivedAt = performance.now();
@@ -107,6 +107,7 @@ export async function POST(request: Request) {
   }
 
   const history = sanitizeHistory(body.history);
+  const childContext = buildCumulativeChildContext(body.history, childText);
   submitInitialStoryMapPlanning({
     sessionId,
     turnId,
@@ -155,6 +156,7 @@ export async function POST(request: Request) {
 
       void streamModelReply({
         childText,
+        childContext,
         controller,
         encoder,
         history,
@@ -187,6 +189,7 @@ export async function POST(request: Request) {
 
 type StreamModelInput = {
   childText: string;
+  childContext: string;
   controller: ReadableStreamDefaultController<Uint8Array>;
   encoder: TextEncoder;
   history: ChatMessage[];
@@ -208,6 +211,7 @@ type StreamModelInput = {
 async function streamModelReply(input: StreamModelInput): Promise<void> {
   const {
     childText,
+    childContext,
     controller,
     encoder,
     history,
@@ -309,23 +313,6 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
               decisionStatus = "ok";
               decisionReason = transition.reason;
               modelContinuation = decision.reply;
-              if (
-                matchingStoryMapTarget &&
-                storyMapGuidance.status === "target"
-              ) {
-                const coveredTargets = coveredTargetsBeforeSelection(
-                  storyMapGuidance.candidates,
-                  matchingStoryMapTarget,
-                );
-                if (coveredTargets.length > 0) {
-                  completePublishedStoryMapItems({
-                    sessionId,
-                    itemIds: coveredTargets.map((target) => target.id),
-                    childText,
-                    turnId,
-                  });
-                }
-              }
             } else {
               decisionStatus = "quality_rejected";
               decisionReason = transition.detail
@@ -452,6 +439,7 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
       sessionId,
       turnId,
       childText,
+      childContext,
       systemContext: JSON.stringify({
         background: scenario.background,
         creativeTask: scenario.creativeTask,
@@ -564,6 +552,28 @@ function sanitizeHistory(value: unknown): ChatMessage[] {
       role: message.role,
       content: message.content.trim().slice(0, MAX_MESSAGE_CHARS),
     }));
+}
+
+function buildCumulativeChildContext(
+  value: unknown,
+  childText: string,
+): string {
+  const childMessages = Array.isArray(value)
+    ? value
+        .filter(
+          (message) =>
+            isRecord(message) &&
+            message.role === "user" &&
+            typeof message.content === "string" &&
+            Boolean(message.content.trim()),
+        )
+        .map((message) => message.content.trim().slice(0, MAX_MESSAGE_CHARS))
+    : [];
+  if (childMessages.at(-1) !== childText) childMessages.push(childText);
+  return childMessages
+    .slice(-STORY_MAP_CHILD_HISTORY_LIMIT)
+    .join("\n")
+    .slice(-STORY_MAP_CHILD_CONTEXT_CHARS);
 }
 
 function enqueueEvent(

@@ -24,6 +24,9 @@ export function selectPublishedStoryMapGuidance(
   if (
     !snapshot ||
     snapshot.throughTurnId < 1 ||
+    snapshot.status !== "ready" ||
+    snapshot.pendingCount > 0 ||
+    snapshot.lastFinalizedTurnId < snapshot.latestSubmittedTurnId ||
     hookProgress.phase !== "COVERAGE"
   ) {
     return { status: "unavailable", target: null, candidates: [] };
@@ -60,16 +63,6 @@ export function findMatchingStoryMapTarget(
     targets.find((target) => decisionMatchesStoryMapTarget(decision, target)) ??
     null
   );
-}
-
-export function coveredTargetsBeforeSelection(
-  targets: StoryInformationItem[],
-  selectedTarget: StoryInformationItem,
-): StoryInformationItem[] {
-  const selectedIndex = targets.findIndex(
-    (target) => target.id === selectedTarget.id,
-  );
-  return selectedIndex > 0 ? targets.slice(0, selectedIndex) : [];
 }
 
 export function decisionMatchesStoryMapTarget(

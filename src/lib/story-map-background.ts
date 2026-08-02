@@ -13,6 +13,7 @@ export type StoryMapBackgroundInput = {
   sessionId: string;
   turnId: number;
   childText: string;
+  childContext?: string;
   systemContext?: string;
 };
 
@@ -265,6 +266,8 @@ function normalizeInput(
     !normalizeText(input.sessionId) ||
     !positiveInteger(input.turnId) ||
     !normalizeText(input.childText) ||
+    (input.childContext !== undefined &&
+      typeof input.childContext !== "string") ||
     (input.systemContext !== undefined &&
       typeof input.systemContext !== "string")
   ) {
@@ -274,6 +277,7 @@ function normalizeInput(
     sessionId: normalizeText(input.sessionId),
     turnId: input.turnId,
     childText: normalizeText(input.childText),
+    childContext: normalizeText(input.childContext ?? input.childText),
     systemContext: normalizeText(input.systemContext ?? ""),
   };
 }
@@ -286,6 +290,8 @@ function proposalMatchesInput(
     proposal !== null &&
     typeof proposal === "object" &&
     normalizeText(proposal.childText) === input.childText &&
+    normalizeText(proposal.childContext ?? proposal.childText) ===
+      normalizeText(input.childContext ?? input.childText) &&
     normalizeText(proposal.systemContext ?? "") ===
       normalizeText(input.systemContext ?? "")
   );

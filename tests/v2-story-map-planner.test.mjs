@@ -250,15 +250,67 @@ test("purpose: compact mode caps one planner response without imposing a dialogu
 test("purpose: incremental planning sees existing needs and adds at most two grounded branches", () => {
   const prompt = buildCompactStoryMapPlannerPrompt({
     childText: "角色发现一封信，然后决定去山顶寻找写信的人。",
+    childContext:
+      "角色先离开了家。角色发现一封信，然后决定去山顶寻找写信的人。",
     existingNeeds: ["角色出发的原因", "信里写了什么"],
+    existingItems: [
+      {
+        id: "item-1",
+        anchorQuote: "离开了家",
+        need: "角色出发的原因",
+        status: "MISSING",
+      },
+    ],
     incremental: true,
   });
 
   assert.match(prompt, /当前 Story Map 已有目标/);
   assert.match(prompt, /角色出发的原因/);
   assert.match(prompt, /不得重复已有目标/);
+  assert.match(prompt, /只能返回下方已有 item 的准确 itemId/);
+  assert.match(prompt, /累计儿童表达/);
+  assert.match(prompt, /item-1/);
   assert.match(prompt, /missing 最多返回 2 项/);
   assert.match(prompt, /没有带来新的故事分支，必须返回空 missing/);
+});
+
+test("purpose: incremental output strictly parses resolved IDs and child evidence", () => {
+  const parsed = parseStoryMapPlannerOutput(
+    JSON.stringify({
+      resolved: [
+        { itemId: "item-3", evidenceQuote: "因为他想找到朋友" },
+      ],
+      known: [],
+      missing: [],
+    }),
+    {
+      childText: "因为他想找到朋友。",
+      childContext: "角色离开了家。因为他想找到朋友。",
+      incremental: true,
+    },
+  );
+
+  assert.equal(parsed.status, "ok");
+  assert.deepEqual(parsed.proposal.resolved, [
+    { itemId: "item-3", evidenceQuote: "因为他想找到朋友" },
+  ]);
+  assert.equal(
+    parsed.proposal.childContext,
+    "角色离开了家。因为他想找到朋友。",
+  );
+});
+
+test("purpose: incremental output cannot omit its resolved reconciliation field", () => {
+  const parsed = parseStoryMapPlannerOutput(
+    JSON.stringify({ known: [], missing: [] }),
+    {
+      childText: "一个简短回答。",
+      incremental: true,
+    },
+  );
+
+  assert.equal(parsed.status, "schema_error");
+  assert.match(parsed.issues.join(","), /resolved_must_be_array/);
 });
 
 test("purpose: standalone live evaluator contains one model call and zero SDK retries", () => {

@@ -43,6 +43,8 @@ export function submitInitialStoryMapPlanning(input: {
       model,
       incremental: false,
       existingNeeds: [],
+      existingItems: [],
+      allowExpansion: true,
     }),
   );
 }
@@ -51,6 +53,7 @@ export function submitIncrementalStoryMapPlanning(input: {
   sessionId: string;
   turnId: number;
   childText: string;
+  childContext: string;
   systemContext: string;
 }): StoryMapBackgroundSubmitResult {
   if (!isStoryMapBackgroundEnabled()) {
@@ -62,12 +65,24 @@ export function submitIncrementalStoryMapPlanning(input: {
 
   const shouldAnalyze = shouldAnalyzeIncrementalStoryMap(input.childText);
   const snapshot = runtime.getSnapshot(input.sessionId);
-  const existingNeeds = snapshot.storyMap.items.map((item) => item.need);
+  const existingItems = snapshot.storyMap.items
+    .filter(
+      (item) => item.status === "MISSING" || item.status === "UNCERTAIN",
+    )
+    .map(({ id, anchorQuote, need, status }) => ({
+      id,
+      anchorQuote,
+      need,
+      status: status as "MISSING" | "UNCERTAIN",
+    }));
+  const existingNeeds = existingItems.map((item) => item.need);
   return runtime.submit(input, async (plannerInput) => {
-    if (!shouldAnalyze) {
+    if (!shouldAnalyze && existingItems.length === 0) {
       return {
         childText: plannerInput.childText,
+        childContext: plannerInput.childContext,
         systemContext: plannerInput.systemContext,
+        resolved: [],
         known: [],
         missing: [],
       };
@@ -85,6 +100,8 @@ export function submitIncrementalStoryMapPlanning(input: {
       model,
       incremental: true,
       existingNeeds,
+      existingItems,
+      allowExpansion: shouldAnalyze,
     });
   });
 }
@@ -134,6 +151,7 @@ export function resetPublishedStoryMap(sessionId: string): void {
 async function analyzeStoryMapTurn(
   plannerInput: {
     childText: string;
+    childContext?: string;
     systemContext?: string;
   },
   options: {
@@ -142,6 +160,13 @@ async function analyzeStoryMapTurn(
     model: string;
     incremental: boolean;
     existingNeeds: string[];
+    existingItems: Array<{
+      id: string;
+      anchorQuote: string;
+      need: string;
+      status: "MISSING" | "UNCERTAIN";
+    }>;
+    allowExpansion: boolean;
   },
 ) {
   const client = new OpenAI({
@@ -154,16 +179,27 @@ async function analyzeStoryMapTurn(
     buildStoryMapPlannerModelRequest({
       model: options.model,
       childText: plannerInput.childText,
+      childContext: plannerInput.childContext,
       systemContext: plannerInput.systemContext,
       incremental: options.incremental,
       existingNeeds: options.existingNeeds,
+      existingItems: options.existingItems,
+      allowExpansion: options.allowExpansion,
     }),
   );
   const content = completion.choices[0]?.message?.content;
   if (typeof content !== "string" || !content.trim()) {
     throw new Error("empty_story_map_content");
   }
-  const parsed = parseStoryMapPlannerOutput(content, plannerInput);
+  const parsed = parseStoryMapPlannerOutput(content, {
+    childText: plannerInput.childText,
+    childContext: plannerInput.childContext,
+    systemContext: plannerInput.systemContext,
+    incremental: options.incremental,
+    existingNeeds: options.existingNeeds,
+    existingItems: options.existingItems,
+    allowExpansion: options.allowExpansion,
+  });
   if (parsed.status !== "ok") {
     throw new Error(parsed.status);
   }

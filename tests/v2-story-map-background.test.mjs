@@ -22,6 +22,7 @@ function deferred() {
 function proposal(input, need) {
   return {
     childText: input.childText,
+    childContext: input.childContext,
     systemContext: input.systemContext,
     known: [],
     missing: [
@@ -256,4 +257,39 @@ test("purpose: a proposal cannot publish under a different child turn", async ()
   assert.equal(snapshot.status, "error");
   assert.equal(snapshot.throughTurnId, 0);
   assert.equal(snapshot.error, "proposal_input_mismatch");
+});
+
+test("purpose: a later background turn reconciles an old item from cumulative child evidence", async () => {
+  const runtime = new StoryMapBackgroundRuntime({ enabled: true });
+  const firstInput = {
+    sessionId: "session-reconcile",
+    turnId: 1,
+    childText: "角色戴着面罩。",
+  };
+  runtime.submit(firstInput, async (received) =>
+    proposal(received, "角色戴面罩的原因"),
+  );
+  await settle();
+
+  const secondInput = {
+    sessionId: "session-reconcile",
+    turnId: 2,
+    childText: "因为他很害羞。",
+    childContext: "角色戴着面罩。 因为他很害羞。",
+  };
+  runtime.submit(secondInput, async (received) => ({
+    childText: received.childText,
+    childContext: received.childContext,
+    systemContext: received.systemContext,
+    resolved: [{ itemId: "item-1", evidenceQuote: "因为他很害羞" }],
+    known: [],
+    missing: [],
+  }));
+  await settle();
+
+  const snapshot = runtime.getSnapshot("session-reconcile");
+  assert.equal(snapshot.status, "ready");
+  assert.equal(snapshot.throughTurnId, 2);
+  assert.equal(snapshot.storyMap.items[0].status, "COMPLETE");
+  assert.equal(snapshot.storyMap.items[0].evidenceQuote, "因为他很害羞");
 });

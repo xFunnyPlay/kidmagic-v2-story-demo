@@ -447,6 +447,80 @@ test("purpose: a child answer may complete an unasked map item before the next q
   assert.equal(selectNextStoryItem(completed.state)?.id, "item-2");
 });
 
+test("purpose: background reconciliation completes an existing item only with child evidence", () => {
+  const initial = applyStoryMapAnalysis(
+    INITIAL_STORY_MAP_STATE,
+    {
+      childText: "一个角色戴着面罩来到这里。",
+      known: [],
+      missing: [
+        missing({
+          anchorQuote: "戴着面罩",
+          need: "角色戴面罩的原因",
+        }),
+      ],
+    },
+    1,
+  );
+  assert.equal(initial.applied, true);
+
+  const reconciled = applyStoryMapAnalysis(
+    initial.state,
+    {
+      childText: "因为他有一点害羞。",
+      childContext: "一个角色戴着面罩来到这里。 因为他有一点害羞。",
+      resolved: [
+        { itemId: "item-1", evidenceQuote: "因为他有一点害羞" },
+      ],
+      known: [],
+      missing: [],
+    },
+    2,
+  );
+
+  assert.equal(reconciled.applied, true);
+  assert.deepEqual(reconciled.resolvedItemIds, ["item-1"]);
+  assert.equal(reconciled.state.items[0].status, "COMPLETE");
+  assert.equal(
+    reconciled.state.items[0].evidenceQuote,
+    "因为他有一点害羞",
+  );
+});
+
+test("purpose: reconciliation ignores unknown IDs, duplicate IDs, and invented evidence", () => {
+  const initial = applyStoryMapAnalysis(
+    INITIAL_STORY_MAP_STATE,
+    {
+      childText: "一个角色乘飞船出发。",
+      known: [],
+      missing: [missing({ anchorQuote: "乘飞船", need: "角色出发的原因" })],
+    },
+    1,
+  );
+  assert.equal(initial.applied, true);
+
+  const reconciled = applyStoryMapAnalysis(
+    initial.state,
+    {
+      childText: "他说自己还没有想好。",
+      childContext: "一个角色乘飞船出发。 他说自己还没有想好。",
+      resolved: [
+        { itemId: "item-99", evidenceQuote: "还没有想好" },
+        { itemId: "item-1", evidenceQuote: "因为他要寻找朋友" },
+        { itemId: "item-1", evidenceQuote: "还没有想好" },
+      ],
+      known: [],
+      missing: [],
+    },
+    2,
+  );
+
+  assert.equal(reconciled.applied, true);
+  assert.deepEqual(reconciled.resolvedItemIds, []);
+  assert.equal(reconciled.state.items[0].status, "MISSING");
+  assert.equal(reconciled.ignoredProposalCount, 3);
+});
+
 test("purpose: semantically repeated explanations of one concrete anchor are stored once", () => {
   const applied = analyze({
     missingItems: [

@@ -74,9 +74,16 @@ export type MissingInformationProposal = {
   directlyUsable: boolean;
 };
 
+export type ResolvedInformationProposal = {
+  itemId: string;
+  evidenceQuote: string;
+};
+
 export type StoryMapAnalysisProposal = {
   childText: string;
+  childContext?: string;
   systemContext?: string;
+  resolved?: ResolvedInformationProposal[];
   known: KnownInformationProposal[];
   missing: MissingInformationProposal[];
 };
@@ -86,6 +93,7 @@ export type ApplyStoryMapAnalysisResult =
       applied: true;
       state: StoryMapState;
       addedItemIds: string[];
+      resolvedItemIds: string[];
       ignoredProposalCount: number;
     }
   | {
@@ -212,12 +220,47 @@ export function applyStoryMapAnalysis(
   }
 
   const childText = normalizeText(proposal.childText);
+  const childContext = normalizeText(proposal.childContext ?? childText);
   const systemContext = normalizeText(proposal.systemContext ?? "");
   const childElaboration = hasElaborationEvidence(childText);
   const items = structuredClone(state.items);
   const addedItemIds: string[] = [];
+  const resolvedItemIds: string[] = [];
   let ignoredProposalCount = 0;
   let nextItemId = state.nextItemId;
+
+  const seenResolvedIds = new Set<string>();
+  for (const candidate of Array.isArray(proposal.resolved)
+    ? proposal.resolved
+    : []) {
+    if (
+      !isRecord(candidate) ||
+      !validItemId(candidate.itemId) ||
+      !nonEmptyString(candidate.evidenceQuote) ||
+      seenResolvedIds.has(candidate.itemId)
+    ) {
+      ignoredProposalCount += 1;
+      continue;
+    }
+    seenResolvedIds.add(candidate.itemId);
+    const evidenceQuote = normalizeText(candidate.evidenceQuote);
+    const itemIndex = items.findIndex(
+      (item) =>
+        item.id === candidate.itemId &&
+        (item.status === "MISSING" || item.status === "UNCERTAIN"),
+    );
+    if (itemIndex < 0 || !childContext.includes(evidenceQuote)) {
+      ignoredProposalCount += 1;
+      continue;
+    }
+    items[itemIndex] = {
+      ...items[itemIndex],
+      status: "COMPLETE",
+      evidenceQuote,
+      updatedTurnId: turnId,
+    };
+    resolvedItemIds.push(candidate.itemId);
+  }
 
   const addItem = (
     candidate: KnownInformationProposal | MissingInformationProposal,
@@ -251,12 +294,16 @@ export function applyStoryMapAnalysis(
   return {
     applied: true,
     state: {
-      activeItemId: null,
+      activeItemId:
+        state.activeItemId && !resolvedItemIds.includes(state.activeItemId)
+          ? state.activeItemId
+          : null,
       nextItemId,
       lastUpdatedTurnId: turnId,
       items,
     },
     addedItemIds,
+    resolvedItemIds,
     ignoredProposalCount,
   };
 }

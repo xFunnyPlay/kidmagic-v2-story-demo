@@ -3,9 +3,7 @@ import test from "node:test";
 
 import {
   buildStoryMapRecoveryDecision,
-  coveredTargetsBeforeSelection,
   decisionMatchesStoryMapTarget,
-  findMatchingStoryMapTarget,
   selectPublishedStoryMapGuidance,
 } from "../src/lib/story-map-guidance.ts";
 
@@ -135,31 +133,25 @@ test("purpose: inconsistent unfinished bookkeeping cannot close the story", () =
   );
 });
 
-test("purpose: selecting a later exact candidate identifies earlier needs as already covered", () => {
+test("purpose: a running reconciliation never exposes stale published targets", () => {
   const second = {
     ...TARGET,
     id: "item-2",
     anchorQuote: "来到月球",
     need: "角色来到月球的方式",
   };
-  const decision = {
-    previousHookOutcome: "ANSWERED",
-    nextMove: "ASK_NEW_HOOK",
-    hookSelection: {
-      mode: "NEW_COVERAGE",
-      targetHookId: null,
-      hookType: "ACTION_PROCESS",
-      anchor: second.anchorQuote,
-      focus: second.need,
-      question: "角色是怎么来到月球的呀？",
-    },
-    reply: "角色是怎么来到月球的呀？",
-  };
-
-  assert.equal(findMatchingStoryMapTarget(decision, [TARGET, second])?.id, "item-2");
   assert.deepEqual(
-    coveredTargetsBeforeSelection([TARGET, second], second).map((item) => item.id),
-    ["item-1"],
+    selectPublishedStoryMapGuidance(
+      {
+        ...snapshot([TARGET, second]),
+        status: "running",
+        latestSubmittedTurnId: 2,
+        lastFinalizedTurnId: 1,
+        pendingCount: 1,
+      },
+      progress(),
+    ),
+    { status: "unavailable", target: null, candidates: [] },
   );
 });
 

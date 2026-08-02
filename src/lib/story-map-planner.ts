@@ -1,7 +1,9 @@
 import type {
   KnownInformationProposal,
   MissingInformationProposal,
+  ResolvedInformationProposal,
   StoryInformationImportance,
+  StoryInformationItem,
   StoryInformationKind,
   StoryInformationPurpose,
   StoryInformationSource,
@@ -10,9 +12,14 @@ import type {
 
 export type StoryMapPlannerInput = {
   childText: string;
+  childContext?: string;
   systemContext?: string;
   existingNeeds?: string[];
+  existingItems?: Array<
+    Pick<StoryInformationItem, "id" | "anchorQuote" | "need" | "status">
+  >;
   incremental?: boolean;
+  allowExpansion?: boolean;
 };
 
 export type StoryMapPlannerModelRequestInput = StoryMapPlannerInput & {
@@ -60,7 +67,9 @@ const PURPOSES: StoryInformationPurpose[] = [
 
 const SOURCES: StoryInformationSource[] = ["SYSTEM_CONTEXT", "CHILD_DIRECT"];
 
-const TOP_LEVEL_KEYS = ["known", "missing"];
+const INITIAL_TOP_LEVEL_KEYS = ["known", "missing"];
+const INCREMENTAL_TOP_LEVEL_KEYS = ["resolved", "known", "missing"];
+const RESOLVED_KEYS = ["itemId", "evidenceQuote"];
 const KNOWN_KEYS = [
   "kind",
   "importance",
@@ -103,9 +112,20 @@ export function buildStoryMapPlannerPrompt(
     "11. 儿童已经用稳定的姓名、称呼、角色名或描述性称号指代一个角色时，角色的身份或名字已经足以用于当前故事，不得再生成询问其“真实身份”或“真正名字”的 missing。只有儿童明确说身份未知、被隐藏，或把身份本身设为故事谜团时，才可以把它作为缺口。",
     "12. 生成每个 missing 前，必须检查系统背景和儿童原话是否已经直接回答了该信息目标；已经回答的内容不得换一种说法再次追问。",
     "13. missing 列表中的各项必须相互独立。同一个具体锚点的原因、意义、作用、形成原因或背后故事通常属于同一个解释方向，只保留其中最能直接补进故事的一项；不得把同一解释目标换词后列成多个问题。",
+    ...(input.incremental
+      ? [
+          "14. resolved 用来核销 Story Map 中已被儿童回答的旧目标。只能返回下方已有 item 的准确 itemId，evidenceQuote 必须逐字来自累计儿童表达，并且能直接回答该 item 的 need。",
+          "15. 不得根据常识、系统背景、助手问题或猜测核销旧目标；不得返回不存在的 itemId。儿童已经回答的旧目标应优先放入 resolved，不得再放入 missing。",
+        ]
+      : []),
     "",
     "【输出格式】",
-    "只输出一个 JSON object，不输出 Markdown、解释或额外字段。顶层只能包含 known 和 missing。",
+    input.incremental
+      ? "只输出一个 JSON object，不输出 Markdown、解释或额外字段。顶层必须且只能包含 resolved、known 和 missing。"
+      : "只输出一个 JSON object，不输出 Markdown、解释或额外字段。顶层必须且只能包含 known 和 missing。",
+    ...(input.incremental
+      ? ["resolved 每项必须且只能包含：itemId、evidenceQuote。"]
+      : []),
     "known 每项必须且只能包含：kind、importance、purpose、source、anchorQuote、need、evidenceQuote、directlyUsable。",
     "missing 每项必须且只能包含：kind、importance、purpose、source、anchorQuote、need、directlyUsable。",
     `kind 只能是：${KINDS.join(" | ")}`,
@@ -117,9 +137,10 @@ export function buildStoryMapPlannerPrompt(
     JSON.stringify({
       systemContext: normalizeText(input.systemContext ?? ""),
       childText: normalizeText(input.childText),
+      childContext: normalizeText(input.childContext ?? input.childText),
     }),
-    "【当前 Story Map 已有目标】",
-    JSON.stringify(normalizeExistingNeeds(input.existingNeeds)),
+    "【当前 Story Map 已有目标（只能按这里的 ID 核销）】",
+    JSON.stringify(normalizeExistingItems(input.existingItems, input.existingNeeds)),
     input.incremental
       ? "这是后续增量分析。只分析儿童本轮新增加的人物、行动、关系、因果或场景内容；不得重复已有目标，不得重新打开儿童刚刚已经回答的问题。"
       : "这是第一轮初始分析。",
@@ -160,7 +181,9 @@ export function buildCompactStoryMapPlannerPrompt(
     "为了让后台规划尽快完成，本次 known 必须返回空数组。儿童原话和系统背景由其他状态保存，不需要在输出中复述。",
     `missing 最多返回 ${missingLimit} 项，只保留最值得在后续对话中了解的具体缺口，并按价值从高到低排列。`,
     input.incremental
-      ? "如果本轮只是简短回答当前问题，没有带来新的故事分支，必须返回空 missing。"
+      ? input.allowExpansion === false
+        ? "本轮只做旧目标核销：missing 必须返回空数组；即使儿童回答很短，也仍要检查 resolved。"
+        : "如果本轮只是简短回答当前问题，没有带来新的故事分支，必须返回空 missing；但仍要检查它是否回答了已有目标并写入 resolved。"
       : "第一轮可以从儿童完整描述中建立初始故事缺口。",
     "数量上限只限制本次模型输出，不限制以后根据儿童新表达向 Story Map 增加有依据的新分支。",
   ].join("\n");
@@ -173,6 +196,32 @@ function normalizeExistingNeeds(value: unknown): string[] {
     .map(normalizeText)
     .filter(Boolean)
     .slice(0, 20);
+}
+
+function normalizeExistingItems(
+  value: StoryMapPlannerInput["existingItems"],
+  fallbackNeeds: unknown,
+) {
+  if (!Array.isArray(value)) {
+    return normalizeExistingNeeds(fallbackNeeds).map((need) => ({ need }));
+  }
+  return value
+    .filter(
+      (item) =>
+        item &&
+        typeof item === "object" &&
+        nonEmptyString(item.id) &&
+        nonEmptyString(item.anchorQuote) &&
+        nonEmptyString(item.need) &&
+        (item.status === "MISSING" || item.status === "UNCERTAIN"),
+    )
+    .map((item) => ({
+      id: item.id.trim(),
+      anchorQuote: item.anchorQuote.trim(),
+      need: item.need.trim(),
+      status: item.status,
+    }))
+    .slice(0, 30);
 }
 
 export function parseStoryMapPlannerOutput(
@@ -195,12 +244,21 @@ export function parseStoryMapPlannerOutput(
   }
 
   const issues: string[] = [];
-  if (!hasExactKeys(parsed, TOP_LEVEL_KEYS)) {
+  const expectedTopLevelKeys = input.incremental
+    ? INCREMENTAL_TOP_LEVEL_KEYS
+    : INITIAL_TOP_LEVEL_KEYS;
+  if (!hasExactKeys(parsed, expectedTopLevelKeys)) {
     issues.push("invalid_top_level_fields");
   }
+  const resolvedValues = input.incremental ? parsed.resolved : [];
   const knownValues = parsed.known;
   const missingValues = parsed.missing;
-  if (!Array.isArray(knownValues) || !Array.isArray(missingValues)) {
+  if (
+    !Array.isArray(resolvedValues) ||
+    !Array.isArray(knownValues) ||
+    !Array.isArray(missingValues)
+  ) {
+    if (!Array.isArray(resolvedValues)) issues.push("resolved_must_be_array");
     if (!Array.isArray(knownValues)) issues.push("known_must_be_array");
     if (!Array.isArray(missingValues)) issues.push("missing_must_be_array");
     return schemaError(issues);
@@ -209,6 +267,16 @@ export function parseStoryMapPlannerOutput(
 
   const known: KnownInformationProposal[] = [];
   const missing: MissingInformationProposal[] = [];
+  const resolved: ResolvedInformationProposal[] = [];
+
+  for (const [index, value] of resolvedValues.entries()) {
+    const proposal = parseResolvedProposal(value);
+    if (!proposal) {
+      issues.push(`invalid_resolved_item:${index}`);
+    } else {
+      resolved.push(proposal);
+    }
+  }
 
   for (const [index, value] of knownValues.entries()) {
     const proposal = parseKnownProposal(value);
@@ -232,11 +300,30 @@ export function parseStoryMapPlannerOutput(
     status: "ok",
     proposal: {
       childText: normalizeText(input.childText),
+      childContext: normalizeText(input.childContext ?? input.childText),
       systemContext: normalizeText(input.systemContext ?? ""),
+      resolved,
       known,
       missing,
     },
     issues: [],
+  };
+}
+
+function parseResolvedProposal(
+  value: unknown,
+): ResolvedInformationProposal | null {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, RESOLVED_KEYS) ||
+    !nonEmptyString(value.itemId) ||
+    !nonEmptyString(value.evidenceQuote)
+  ) {
+    return null;
+  }
+  return {
+    itemId: value.itemId.trim(),
+    evidenceQuote: value.evidenceQuote.trim(),
   };
 }
 

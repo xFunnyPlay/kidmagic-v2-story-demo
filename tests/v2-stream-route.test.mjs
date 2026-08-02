@@ -631,10 +631,13 @@ test("purpose: background Story Map does not block turn one, controls a later qu
     sentModelBodies.push(modelBody);
     if (modelBody.max_completion_tokens === 900) {
       plannerRequestCount += 1;
-      markPlannerStarted();
-      return new Promise((resolve) => {
-        releasePlanner = () => resolve(openAIResponse(plannerOutput));
-      });
+      if (plannerRequestCount === 1) {
+        markPlannerStarted();
+        return new Promise((resolve) => {
+          releasePlanner = () => resolve(openAIResponse(plannerOutput));
+        });
+      }
+      return openAIResponse({ resolved: [], known: [], missing: [] });
     }
     foregroundRequestCount += 1;
     const selection = foregroundRequestCount === 1
@@ -713,7 +716,18 @@ test("purpose: background Story Map does not block turn one, controls a later qu
       /"need":"屋子发光的原因"/,
     );
 
-    const requestCountBeforeStop = sentModelBodies.length;
+    published = getPublishedStoryMapSnapshot(sessionId);
+    for (
+      let attempt = 0;
+      attempt < 20 && published?.lastFinalizedTurnId !== 2;
+      attempt += 1
+    ) {
+      await new Promise((resolve) => setImmediate(resolve));
+      published = getPublishedStoryMapSnapshot(sessionId);
+    }
+    assert.equal(published?.lastFinalizedTurnId, 2);
+
+    const foregroundCountBeforeStop = foregroundRequestCount;
     const thirdResponse = await POST(
       guideRequest({
         message: "因为它会收集白天的阳光",
@@ -736,7 +750,7 @@ test("purpose: background Story Map does not block turn one, controls a later qu
       .map((event) => event.text)
       .join("");
 
-    assert.equal(sentModelBodies.length, requestCountBeforeStop);
+    assert.equal(foregroundRequestCount, foregroundCountBeforeStop);
     assert.equal(thirdDone.decision.nextMove, "WRAP_UP");
     assert.equal(thirdDone.hookProgress.phase, "WRAP");
     assert.equal(thirdDone.hookProgress.activeHookId, null);
