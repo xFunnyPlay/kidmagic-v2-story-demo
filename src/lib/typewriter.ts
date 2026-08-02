@@ -22,7 +22,7 @@ export function createTypewriterQueue(
 ): TypewriterQueue {
   const acknowledgementDelayMs = nonNegativeDelay(
     options.acknowledgementDelayMs,
-    150,
+    220,
   );
   const continuationDelayMs = nonNegativeDelay(
     options.continuationDelayMs,
