@@ -231,6 +231,13 @@ export default function Home() {
         totalLatencyMs: 0,
         historyMessageCount: 0,
         requestInputChars: 0,
+        storyMapRuntimeStatus: "disabled",
+        storyMapPendingCount: 0,
+        storyMapThroughTurnId: 0,
+        storyMapTotalItemCount: 0,
+        storyMapGuidanceStatus: "unavailable",
+        storyMapCandidateCount: 0,
+        storyMapSelectedNeed: null,
         decisionStatus: "upstream_error",
         decisionReason: "request_error",
         error: "request_error",
@@ -443,6 +450,34 @@ export default function Home() {
                 </p>
                 <p>
                   requestInputChars: {debug?.requestInputChars ?? "none"}
+                </p>
+                <p>
+                  storyMapRuntimeStatus:{" "}
+                  {debug?.storyMapRuntimeStatus ?? "none"}
+                </p>
+                <p>
+                  storyMapPendingCount:{" "}
+                  {debug?.storyMapPendingCount ?? "none"}
+                </p>
+                <p>
+                  storyMapThroughTurnId:{" "}
+                  {debug?.storyMapThroughTurnId ?? "none"}
+                </p>
+                <p>
+                  storyMapTotalItemCount:{" "}
+                  {debug?.storyMapTotalItemCount ?? "none"}
+                </p>
+                <p>
+                  storyMapGuidanceStatus:{" "}
+                  {debug?.storyMapGuidanceStatus ?? "none"}
+                </p>
+                <p>
+                  storyMapCandidateCount:{" "}
+                  {debug?.storyMapCandidateCount ?? "none"}
+                </p>
+                <p>
+                  storyMapSelectedNeed:{" "}
+                  {debug?.storyMapSelectedNeed ?? "none"}
                 </p>
                 <p>
                   decisionStatus: {debug?.decisionStatus ?? "none"}

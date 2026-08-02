@@ -663,6 +663,13 @@ test("purpose: background Story Map does not block turn one, controls a later qu
     assert.equal(firstDone.decision.hookSelection.focus, firstSelection.focus);
     assert.equal(foregroundRequestCount, 1);
     assert.equal(plannerRequestCount, 1);
+    assert.equal(firstDone.debug.storyMapRuntimeStatus, "running");
+    assert.equal(firstDone.debug.storyMapPendingCount, 1);
+    assert.equal(firstDone.debug.storyMapThroughTurnId, 0);
+    assert.equal(firstDone.debug.storyMapTotalItemCount, 0);
+    assert.equal(firstDone.debug.storyMapGuidanceStatus, "unavailable");
+    assert.equal(firstDone.debug.storyMapCandidateCount, 0);
+    assert.equal(firstDone.debug.storyMapSelectedNeed, null);
 
     releasePlanner();
     const { getPublishedStoryMapSnapshot } = await import(
@@ -691,6 +698,16 @@ test("purpose: background Story Map does not block turn one, controls a later qu
     const secondDone = parseEvents(await secondResponse.text()).at(-1);
     assert.equal(secondDone.debug.decisionStatus, "ok");
     assert.equal(secondDone.decision.hookSelection.focus, mapSelection.focus);
+    assert.equal(secondDone.debug.storyMapRuntimeStatus, "ready");
+    assert.equal(secondDone.debug.storyMapPendingCount, 0);
+    assert.equal(secondDone.debug.storyMapThroughTurnId, 1);
+    assert.equal(secondDone.debug.storyMapTotalItemCount, 1);
+    assert.equal(secondDone.debug.storyMapGuidanceStatus, "target");
+    assert.equal(secondDone.debug.storyMapCandidateCount, 1);
+    assert.equal(
+      secondDone.debug.storyMapSelectedNeed,
+      "屋子发光的原因",
+    );
     assert.match(
       sentModelBodies.at(-1).messages[0].content,
       /"need":"屋子发光的原因"/,

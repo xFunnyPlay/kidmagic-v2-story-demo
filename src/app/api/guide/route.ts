@@ -116,8 +116,9 @@ export async function POST(request: Request) {
       creativeTask: scenario.creativeTask,
     }),
   });
+  const storyMapSnapshot = getPublishedStoryMapSnapshot(sessionId);
   const storyMapGuidance = selectPublishedStoryMapGuidance(
-    getPublishedStoryMapSnapshot(sessionId),
+    storyMapSnapshot,
     hookProgress,
   );
   const fastAcknowledgement = fastAcknowledgementForContract(
@@ -168,6 +169,7 @@ export async function POST(request: Request) {
         selection,
         hookProgress,
         fastAcknowledgement,
+        storyMapSnapshot,
         storyMapGuidance,
       });
     },
@@ -199,6 +201,7 @@ type StreamModelInput = {
   selection: ReturnType<typeof selectTurnContract>;
   hookProgress: HookProgressState;
   fastAcknowledgement: string;
+  storyMapSnapshot: ReturnType<typeof getPublishedStoryMapSnapshot>;
   storyMapGuidance: ReturnType<typeof selectPublishedStoryMapGuidance>;
 };
 
@@ -219,6 +222,7 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
     selection,
     hookProgress,
     fastAcknowledgement,
+    storyMapSnapshot,
     storyMapGuidance,
   } = input;
   const modelStartedAt = performance.now();
@@ -418,6 +422,16 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
     totalLatencyMs: elapsedMs(performance.now(), requestReceivedAt),
     historyMessageCount,
     requestInputChars,
+    storyMapRuntimeStatus: storyMapSnapshot?.status ?? "disabled",
+    storyMapPendingCount: storyMapSnapshot?.pendingCount ?? 0,
+    storyMapThroughTurnId: storyMapSnapshot?.throughTurnId ?? 0,
+    storyMapTotalItemCount: storyMapSnapshot?.storyMap.items.length ?? 0,
+    storyMapGuidanceStatus: storyMapGuidance.status,
+    storyMapCandidateCount: storyMapGuidance.candidates.length,
+    storyMapSelectedNeed:
+      storyMapGuidance.status === "target"
+        ? storyMapGuidance.target.need
+        : null,
     decisionStatus,
     decisionReason,
     error,

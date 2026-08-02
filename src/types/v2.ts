@@ -224,6 +224,18 @@ export type StreamDebug = {
   totalLatencyMs: number;
   historyMessageCount: number;
   requestInputChars: number;
+  storyMapRuntimeStatus:
+    | "disabled"
+    | "idle"
+    | "running"
+    | "ready"
+    | "error";
+  storyMapPendingCount: number;
+  storyMapThroughTurnId: number;
+  storyMapTotalItemCount: number;
+  storyMapGuidanceStatus: "unavailable" | "target" | "exhausted";
+  storyMapCandidateCount: number;
+  storyMapSelectedNeed: string | null;
   decisionStatus:
     | "ok"
     | "parse_error"
