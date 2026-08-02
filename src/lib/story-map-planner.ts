@@ -11,6 +11,8 @@ import type {
 export type StoryMapPlannerInput = {
   childText: string;
   systemContext?: string;
+  existingNeeds?: string[];
+  incremental?: boolean;
 };
 
 export type StoryMapPlannerModelRequestInput = StoryMapPlannerInput & {
@@ -116,6 +118,11 @@ export function buildStoryMapPlannerPrompt(
       systemContext: normalizeText(input.systemContext ?? ""),
       childText: normalizeText(input.childText),
     }),
+    "【当前 Story Map 已有目标】",
+    JSON.stringify(normalizeExistingNeeds(input.existingNeeds)),
+    input.incremental
+      ? "这是后续增量分析。只分析儿童本轮新增加的人物、行动、关系、因果或场景内容；不得重复已有目标，不得重新打开儿童刚刚已经回答的问题。"
+      : "这是第一轮初始分析。",
   ].join("\n");
 }
 
@@ -145,14 +152,27 @@ export function buildStoryMapPlannerModelRequest(
 export function buildCompactStoryMapPlannerPrompt(
   input: StoryMapPlannerInput,
 ): string {
+  const missingLimit = input.incremental ? 2 : 5;
   return [
     buildStoryMapPlannerPrompt(input),
     "",
     "【后台紧凑模式】",
     "为了让后台规划尽快完成，本次 known 必须返回空数组。儿童原话和系统背景由其他状态保存，不需要在输出中复述。",
-    "missing 最多返回 5 项，只保留最值得在后续对话中了解的具体缺口，并按价值从高到低排列。",
+    `missing 最多返回 ${missingLimit} 项，只保留最值得在后续对话中了解的具体缺口，并按价值从高到低排列。`,
+    input.incremental
+      ? "如果本轮只是简短回答当前问题，没有带来新的故事分支，必须返回空 missing。"
+      : "第一轮可以从儿童完整描述中建立初始故事缺口。",
     "数量上限只限制本次模型输出，不限制以后根据儿童新表达向 Story Map 增加有依据的新分支。",
   ].join("\n");
+}
+
+function normalizeExistingNeeds(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((need): need is string => typeof need === "string")
+    .map(normalizeText)
+    .filter(Boolean)
+    .slice(0, 20);
 }
 
 export function parseStoryMapPlannerOutput(

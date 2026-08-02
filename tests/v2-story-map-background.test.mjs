@@ -5,6 +5,9 @@ import {
   StoryMapBackgroundRuntime,
   isStoryMapBackgroundEnabled,
 } from "../src/lib/story-map-background.ts";
+import {
+  shouldAnalyzeIncrementalStoryMap,
+} from "../src/lib/story-map-background-service.ts";
 
 function deferred() {
   let resolve;
@@ -44,6 +47,17 @@ test("purpose: feature flag is safely off by default and accepts explicit true v
   assert.equal(isStoryMapBackgroundEnabled("false"), false);
   assert.equal(isStoryMapBackgroundEnabled("TRUE"), true);
   assert.equal(isStoryMapBackgroundEnabled("1"), true);
+});
+
+test("purpose: only a rich later answer starts incremental Story Map analysis", () => {
+  assert.equal(shouldAnalyzeIncrementalStoryMap("坐火箭来的。"), false);
+  assert.equal(shouldAnalyzeIncrementalStoryMap("不知道。"), false);
+  assert.equal(
+    shouldAnalyzeIncrementalStoryMap(
+      "他在地球上一直没有朋友，后来听说亮亮也很孤单，所以决定坐火箭去月球找他。",
+    ),
+    true,
+  );
 });
 
 test("purpose: submitting background analysis returns before the analyzer finishes", async () => {

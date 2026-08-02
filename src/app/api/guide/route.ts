@@ -21,6 +21,7 @@ import { normalizeStoryScenario } from "../../../lib/story-scenario.ts";
 import {
   completePublishedStoryMapItems,
   getPublishedStoryMapSnapshot,
+  submitIncrementalStoryMapPlanning,
   submitInitialStoryMapPlanning,
 } from "../../../lib/story-map-background-service.ts";
 import {
@@ -431,6 +432,18 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
     debug,
   });
   controller.close();
+
+  if (turnId > 1) {
+    submitIncrementalStoryMapPlanning({
+      sessionId,
+      turnId,
+      childText,
+      systemContext: JSON.stringify({
+        background: scenario.background,
+        creativeTask: scenario.creativeTask,
+      }),
+    });
+  }
 
   console.log("[guide-v2] request complete", {
     turnId,

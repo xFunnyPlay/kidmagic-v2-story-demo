@@ -247,6 +247,20 @@ test("purpose: compact mode caps one planner response without imposing a dialogu
   assert.doesNotMatch(prompt, /最多提问 5 次|五轮后停止/);
 });
 
+test("purpose: incremental planning sees existing needs and adds at most two grounded branches", () => {
+  const prompt = buildCompactStoryMapPlannerPrompt({
+    childText: "角色发现一封信，然后决定去山顶寻找写信的人。",
+    existingNeeds: ["角色出发的原因", "信里写了什么"],
+    incremental: true,
+  });
+
+  assert.match(prompt, /当前 Story Map 已有目标/);
+  assert.match(prompt, /角色出发的原因/);
+  assert.match(prompt, /不得重复已有目标/);
+  assert.match(prompt, /missing 最多返回 2 项/);
+  assert.match(prompt, /没有带来新的故事分支，必须返回空 missing/);
+});
+
 test("purpose: standalone live evaluator contains one model call and zero SDK retries", () => {
   const source = readFileSync(
     new URL("../scripts/evaluate-story-map-live.mjs", import.meta.url),
