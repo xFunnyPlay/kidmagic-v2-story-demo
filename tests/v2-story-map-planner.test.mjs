@@ -184,6 +184,41 @@ test("purpose: prompt treats a stable child-given character label as sufficient 
   assert.doesNotMatch(prompt, /亮亮|月球|蒙面大侠|小狗|蓝色|黄色|森林/);
 });
 
+test("purpose: planner keeps only one explanation direction for the same concrete anchor", () => {
+  const prompt = buildStoryMapPlannerPrompt({
+    childText: "角色甲带着一个显眼物件出发了。",
+  });
+
+  assert.match(prompt, /各项必须相互独立/);
+  assert.match(prompt, /原因、意义、作用、形成原因或背后故事/);
+  assert.match(prompt, /只保留其中最能直接补进故事的一项/);
+  assert.match(prompt, /不得把“从哪里来”和“为什么来”/);
+  assert.match(prompt, /把“原因”和“意义或作用”/);
+});
+
+test("purpose: a compound model need is narrowed to its first atomic information goal", () => {
+  const parsed = parseStoryMapPlannerOutput(
+    JSON.stringify({
+      known: [],
+      missing: [
+        {
+          kind: "CHARACTER",
+          importance: "HELPFUL",
+          purpose: "CHARACTER_DEPTH",
+          source: "CHILD_DIRECT",
+          anchorQuote: "角色戴着面具",
+          need: "角色为什么戴着面具，面具对他有什么特殊意义或作用",
+          directlyUsable: true,
+        },
+      ],
+    }),
+    { childText: "角色戴着面具出发了。" },
+  );
+
+  assert.equal(parsed.status, "ok");
+  assert.equal(parsed.proposal.missing[0].need, "角色为什么戴着面具");
+});
+
 test("purpose: live evaluator request is one non-streaming JSON call with thinking disabled", () => {
   const request = buildStoryMapPlannerModelRequest({
     model: "test-model",

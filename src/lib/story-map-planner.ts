@@ -90,7 +90,7 @@ export function buildStoryMapPlannerPrompt(
     "1. SYSTEM_CONTEXT 只代表系统给定背景，CHILD_DIRECT 才代表儿童已经表达的内容。不得混淆两者。",
     "2. known 中的 anchorQuote 和 evidenceQuote 必须逐字来自相应来源文本，不得改写、推测或补全。",
     "3. missing 只描述需要了解的信息，不得提供 predictedAnswer、suggestedAnswer、选项或假定答案。",
-    "4. need 必须是一个单一、明确的信息目标；不能把多个问题合并成一项。",
+    "4. need 必须是一个单一、明确的信息目标；不能把多个问题合并成一项。禁止使用逗号、分号或“或/或者/还是”连接两个待回答目标，例如不得把“从哪里来”和“为什么来”、把“原因”和“意义或作用”写在同一项中；必须只选其中更有价值的一项。",
     "5. CORE 只表示缺少后会让主要人物、关键行动、因果、关系变化或结局出现明显断裂。故事已经能听懂、只是还可以更具体的内容必须是 HELPFUL 或 OPTIONAL，不能为了让某项优先而滥用 CORE。",
     "6. 儿童主动提到一个显眼而尚未解释的特征、反复行为、情绪或选择时，优先考虑其原因、意义或形成过程，并使用 ANCHOR_EXPLANATION。它必须解释已经存在的具体锚点，不能借机索要新的设定。",
     "在相同 importance 下，解释儿童主动提出的特殊锚点，优先于把一个已经能够理解的事件继续问得更具体。真正存在因果断裂的事件应通过更高 importance 表达。",
@@ -100,6 +100,7 @@ export function buildStoryMapPlannerPrompt(
     "10. 儿童后来主动讲出新的事件、人物、关系或困难时，可以围绕该真实内容增加新缺口；不能从一个词无限生成无关分支。",
     "11. 儿童已经用稳定的姓名、称呼、角色名或描述性称号指代一个角色时，角色的身份或名字已经足以用于当前故事，不得再生成询问其“真实身份”或“真正名字”的 missing。只有儿童明确说身份未知、被隐藏，或把身份本身设为故事谜团时，才可以把它作为缺口。",
     "12. 生成每个 missing 前，必须检查系统背景和儿童原话是否已经直接回答了该信息目标；已经回答的内容不得换一种说法再次追问。",
+    "13. missing 列表中的各项必须相互独立。同一个具体锚点的原因、意义、作用、形成原因或背后故事通常属于同一个解释方向，只保留其中最能直接补进故事的一项；不得把同一解释目标换词后列成多个问题。",
     "",
     "【输出格式】",
     "只输出一个 JSON object，不输出 Markdown、解释或额外字段。顶层只能包含 known 和 missing。",
@@ -233,7 +234,18 @@ function parseMissingProposal(
   value: unknown,
 ): MissingInformationProposal | null {
   if (!isRecord(value) || !hasExactKeys(value, MISSING_KEYS)) return null;
-  return parseCommonProposal(value);
+  const proposal = parseCommonProposal(value);
+  if (!proposal) return null;
+  return {
+    ...proposal,
+    need: firstAtomicNeed(proposal.need),
+  };
+}
+
+function firstAtomicNeed(value: string): string {
+  const firstClause = value.split(/[，；;]/, 1)[0]?.trim() ?? "";
+  const firstAlternative = firstClause.split(/(?:或者|还是|或)/, 1)[0]?.trim();
+  return firstAlternative || firstClause || value.trim();
 }
 
 function parseCommonProposal(

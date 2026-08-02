@@ -231,7 +231,7 @@ export function applyStoryMapAnalysis(
       childElaboration,
       turnId,
     );
-    if (!normalized || items.some((item) => comparable(item.need) === comparable(normalized.need))) {
+    if (!normalized || items.some((item) => sameInformationGoal(item, normalized))) {
       ignoredProposalCount += 1;
       return;
     }
@@ -455,6 +455,39 @@ function isWorthAsking(item: StoryInformationItem): boolean {
   if (item.status === "UNCERTAIN" && item.askCount >= 2) return false;
   if (item.importance === "OPTIONAL" && !item.childElaboration) return false;
   return true;
+}
+
+function sameInformationGoal(
+  existing: StoryInformationItem,
+  candidate: Omit<StoryInformationItem, "id">,
+): boolean {
+  if (comparable(existing.need) === comparable(candidate.need)) return true;
+  if (
+    !isExplanationPurpose(existing.purpose) ||
+    !isExplanationPurpose(candidate.purpose) ||
+    existing.kind !== candidate.kind
+  ) {
+    return false;
+  }
+
+  const existingAnchor = comparableAnchor(existing.anchorQuote);
+  const candidateAnchor = comparableAnchor(candidate.anchorQuote);
+  const shorterLength = Math.min(existingAnchor.length, candidateAnchor.length);
+  return (
+    shorterLength >= 3 &&
+    (existingAnchor.includes(candidateAnchor) ||
+      candidateAnchor.includes(existingAnchor))
+  );
+}
+
+function isExplanationPurpose(
+  purpose: StoryInformationPurpose,
+): boolean {
+  return purpose === "ANCHOR_EXPLANATION" || purpose === "CHARACTER_DEPTH";
+}
+
+function comparableAnchor(value: string): string {
+  return comparable(value).replace(/[的了着]/g, "");
 }
 
 function compareQuestionValue(

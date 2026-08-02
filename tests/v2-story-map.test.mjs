@@ -446,3 +446,25 @@ test("purpose: a child answer may complete an unasked map item before the next q
   assert.equal(completed.state.items[0].status, "COMPLETE");
   assert.equal(selectNextStoryItem(completed.state)?.id, "item-2");
 });
+
+test("purpose: semantically repeated explanations of one concrete anchor are stored once", () => {
+  const applied = analyze({
+    missingItems: [
+      missing({
+        purpose: "ANCHOR_EXPLANATION",
+        anchorQuote: "戴黄色面罩",
+        need: "蒙面大侠戴面罩的原因",
+      }),
+      missing({
+        purpose: "ANCHOR_EXPLANATION",
+        anchorQuote: "黄色面罩",
+        need: "黄色面罩对蒙面大侠的特殊意义",
+      }),
+    ],
+  });
+
+  assert.equal(applied.applied, true);
+  assert.equal(applied.state.items.length, 1);
+  assert.equal(applied.state.items[0].need, "蒙面大侠戴面罩的原因");
+  assert.equal(applied.ignoredProposalCount, 1);
+});
