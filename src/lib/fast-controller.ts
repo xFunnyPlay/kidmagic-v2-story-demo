@@ -13,8 +13,6 @@ export const CREATIVE_DIMENSION_ORDER: CreativeDimension[] = [
   "RULE",
   "FORM",
 ];
-export const MAX_DIALOGUE_TURNS = 14;
-
 export type ParticipationStatus =
   | "ENGAGED"
   | "UNCERTAIN"
@@ -69,27 +67,6 @@ export function selectTurnContract(
     });
     return appliedSelection(state, turnId, contract, {
       stuckStreak: 0,
-    });
-  }
-
-  if (turnId >= MAX_DIALOGUE_TURNS) {
-    const acknowledgement: TurnContract["acknowledgement"] =
-      looksLikeCorrection(text)
-        ? "CORRECTION"
-        : looksLikeStuck(text)
-          ? "STUCK"
-          : "NORMAL";
-    const contract = buildContract({
-      move: "PAUSE",
-      acknowledgement,
-      anchor: text,
-      reason: "maximum_turns_reached",
-    });
-    return appliedSelection(state, turnId, contract, {
-      meaningfulTurnCount: looksLikeStuck(text)
-        ? state.meaningfulTurnCount
-        : state.meaningfulTurnCount + 1,
-      stuckStreak: looksLikeStuck(text) ? state.stuckStreak + 1 : 0,
     });
   }
 
@@ -211,9 +188,6 @@ export function fallbackReplyForContract(contract: TurnContract): string {
     case "SUPPORT_OPTIONS":
       return "可以先试两个临时想法，也可以都不要，再想自己的。";
     case "PAUSE":
-      if (contract.reason === "maximum_turns_reached") {
-        return "我们已经有一个很完整的故事啦，我先把它整理到这里。";
-      }
       return "没关系，这个地方可以先不想。我们先把已经想到的故事放在这里。";
     case "GUIDE":
     default:
@@ -224,18 +198,6 @@ export function fallbackReplyForContract(contract: TurnContract): string {
 export function fastAcknowledgementForContract(
   contract: TurnContract,
 ): string {
-  if (
-    contract.move === "PAUSE" &&
-    contract.reason === "maximum_turns_reached"
-  ) {
-    if (contract.acknowledgement === "CORRECTION") {
-      return "噢～好，以你刚说的新设定为准！";
-    }
-    if (contract.acknowledgement === "STUCK") {
-      return "没关系～这个地方可以先不想。";
-    }
-    return naturalAcknowledgementForChildText(contract.anchor);
-  }
   if (
     contract.acknowledgement === "CORRECTION" &&
     contract.guidance.enabled
@@ -323,9 +285,6 @@ export function fallbackContinuationForContract(
     case "SUPPORT_OPTIONS":
       return "可以先试两个临时想法，也可以都不要。";
     case "PAUSE":
-      if (contract.reason === "maximum_turns_reached") {
-        return "我们已经有一个很完整的故事啦，我先把它整理到这里。";
-      }
       return "这个地方可以先不决定。";
     case "GUIDE":
       return contract.guidance.dimension === "STORY_HOOK"

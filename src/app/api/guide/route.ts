@@ -498,21 +498,13 @@ function buildLocalClosingDecision(
     };
   }
   if (contract.move === "PAUSE") {
-    const activeOutcome =
-      contract.reason === "maximum_turns_reached" &&
-      contract.acknowledgement !== "STUCK"
-        ? "ANSWERED"
-        : "UNCERTAIN";
     return {
       previousHookOutcome: hookProgress.activeHookId
-        ? activeOutcome
+        ? "UNCERTAIN"
         : "NOT_APPLICABLE",
       nextMove: "WRAP_UP",
       hookSelection: null,
-      reply:
-        contract.reason === "maximum_turns_reached"
-          ? "我们已经有一个很完整的故事啦，我先把它整理到这里。"
-          : "我已经把我们想到的故事记下来啦。",
+      reply: "我已经把我们想到的故事记下来啦。",
     };
   }
   return null;
@@ -525,9 +517,6 @@ function safeCoverageFallback(
     return "我们先讲到这里。";
   }
   if (contract.move === "PAUSE") {
-    if (contract.reason === "maximum_turns_reached") {
-      return "我们已经有一个很完整的故事啦，我先把它整理到这里。";
-    }
     return "这个地方可以先不想。我们先把已经想到的故事放在这里。";
   }
   if (contract.acknowledgement === "CORRECTION") {

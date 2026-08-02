@@ -4,7 +4,6 @@ import test from "node:test";
 import {
   CREATIVE_DIMENSION_ORDER,
   INITIAL_V2_STATE,
-  MAX_DIALOGUE_TURNS,
   fastAcknowledgementForContract,
   normalizeV2State,
   participationStatusForState,
@@ -217,39 +216,31 @@ test("participation status uses observable turn signals instead of an interest s
   );
 });
 
-test("turn thirteen may continue but turn fourteen is a hard safety ceiling", () => {
-  const turnThirteen = selectTurnContract(
+test("valuable child content is not stopped by an arbitrary high turn number", () => {
+  const result = selectTurnContract(
     "他们后来一起修好了飞船",
     {
       ...INITIAL_V2_STATE,
-      lastCompletedTurnId: MAX_DIALOGUE_TURNS - 2,
+      lastCompletedTurnId: 39,
+      meaningfulTurnCount: 39,
     },
-    MAX_DIALOGUE_TURNS - 1,
+    40,
   );
-  assert.equal(turnThirteen.contract.move, "GUIDE");
 
-  const turnFourteen = selectTurnContract(
-    "他们后来一起修好了飞船",
-    turnThirteen.nextState,
-    MAX_DIALOGUE_TURNS,
-  );
-  assert.equal(turnFourteen.contract.move, "PAUSE");
-  assert.equal(turnFourteen.contract.reason, "maximum_turns_reached");
-  assert.equal(turnFourteen.contract.questionBudget, 0);
-  assert.equal(
-    participationStatusForState(turnFourteen.nextState),
-    "STOPPED",
-  );
+  assert.equal(result.contract.move, "GUIDE");
+  assert.equal(result.contract.reason, "grounded_creative_guidance");
+  assert.equal(result.contract.questionBudget, 1);
+  assert.equal(result.nextState.lastCompletedTurnId, 40);
 });
 
-test("an explicit child stop still outranks the maximum-turn boundary", () => {
+test("an explicit child stop still works at a high turn number", () => {
   const result = selectTurnContract(
     "我不想继续了",
     {
       ...INITIAL_V2_STATE,
-      lastCompletedTurnId: MAX_DIALOGUE_TURNS - 1,
+      lastCompletedTurnId: 39,
     },
-    MAX_DIALOGUE_TURNS,
+    40,
   );
 
   assert.equal(result.contract.move, "CLOSE");

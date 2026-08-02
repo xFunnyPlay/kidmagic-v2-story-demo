@@ -530,19 +530,34 @@ test("purpose: an explicit child stop closes locally without calling the model",
   }
 });
 
-test("purpose: turn fourteen wraps locally after accepting the final child detail", async () => {
+test("purpose: turn fourteen continues when the story still has a useful unanswered direction", async () => {
   const originalFetch = globalThis.fetch;
   const originalEnv = captureEnv();
   const requests = [];
   setTestEnv();
+  process.env.STORY_MAP_BACKGROUND_ENABLED = "false";
+  const nextSelection = {
+    mode: "NEW_COVERAGE",
+    targetHookId: null,
+    hookType: "ACTION_PROCESS",
+    anchor: "一起修好了飞船",
+    focus: "他们修好飞船的过程",
+    question: "他们是怎么一起修好飞船的呀？",
+  };
   globalThis.fetch = async (...args) => {
     requests.push(args);
-    throw new Error("model_request_must_not_run");
+    return openAIResponse(
+      modelDecision({
+        previousHookOutcome: "ANSWERED",
+        hookSelection: nextSelection,
+        reply: nextSelection.question,
+      }),
+    );
   };
 
   try {
     const { POST } = await import(
-      `../src/app/api/guide/route.ts?maximum-turn-wrap=${Date.now()}`
+      `../src/app/api/guide/route.ts?turn-value-continues=${Date.now()}`
     );
     const pendingHook = activeFirstHook();
     pendingHook.lastUpdatedTurnId = 13;
@@ -567,17 +582,17 @@ test("purpose: turn fourteen wraps locally after accepting the final child detai
       .map((event) => event.text)
       .join("");
 
-    assert.equal(requests.length, 0);
-    assert.equal(done.contract.reason, "maximum_turns_reached");
-    assert.equal(done.decision.nextMove, "WRAP_UP");
-    assert.equal(done.hookProgress.phase, "WRAP");
+    assert.equal(requests.length, 1);
+    assert.equal(done.contract.reason, "grounded_creative_guidance");
+    assert.equal(done.decision.nextMove, "ASK_NEW_HOOK");
+    assert.equal(done.hookProgress.phase, "COVERAGE");
     assert.equal(done.hookProgress.hooks[0].status, "ANSWERED");
+    assert.equal(done.hookProgress.hooks[1].status, "COVERAGE_ASKED");
     assert.equal(
       done.hookProgress.hooks[0].coverageAnswerText,
       "他们后来一起修好了飞船",
     );
-    assert.equal(/[?？]/.test(reply), false);
-    assert.match(reply, /整理到这里/);
+    assert.match(reply, /怎么一起修好飞船/);
   } finally {
     globalThis.fetch = originalFetch;
     restoreTestEnv(originalEnv);

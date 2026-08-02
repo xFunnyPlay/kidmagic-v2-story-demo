@@ -9,7 +9,6 @@ import {
 } from "react";
 import {
   INITIAL_V2_STATE,
-  MAX_DIALOGUE_TURNS,
   participationStatusForState,
 } from "../lib/fast-controller";
 import { INITIAL_HOOK_PROGRESS_STATE } from "../lib/hook-progress";
@@ -433,7 +432,6 @@ export default function Home() {
                 <p>
                   participationStatus: {participationStatusForState(v2State)}
                 </p>
-                <p>maximumTurns: {MAX_DIALOGUE_TURNS}</p>
                 <p>firstContentMs: {debug?.firstContentMs ?? "none"}</p>
                 <p>
                   modelFirstContentMs:{" "}
