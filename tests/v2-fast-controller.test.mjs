@@ -377,6 +377,27 @@ test("long or first-person input is not copied back as the assistant's own claim
   assert.doesNotMatch(acknowledgement, /[？?]/);
 });
 
+test("a long child answer reflects one concrete clause instead of a generic filler", () => {
+  const first = selectTurnContract(
+    "我设计了一个会飞的小机器人",
+    INITIAL_V2_STATE,
+    1,
+  );
+  const second = selectTurnContract(
+    "机器人先送给亮亮一颗发光石头，他们就一起玩了起来。",
+    first.nextState,
+    2,
+  );
+  const acknowledgement = fastAcknowledgementForContract(second.contract);
+
+  assert.match(acknowledgement, /机器人先送给亮亮一颗发光石头/);
+  assert.doesNotMatch(
+    acknowledgement,
+    /我明白你的想法|我跟上你的故事|我听明白/,
+  );
+  assert.doesNotMatch(acknowledgement, /他们就一起玩了起来/);
+});
+
 test("scenario background and task stay explicitly separate from child content", () => {
   const result = selectTurnContract(
     "我设计了一个戴着斗篷的朋友",

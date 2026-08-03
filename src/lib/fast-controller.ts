@@ -236,6 +236,15 @@ function naturalAcknowledgementForChildText(childText: string): string {
     return "噢～原来是这样呀！";
   }
   if (
+    !/[？?]/.test(childText) &&
+    !/^(我|我的|我们|我们的)/.test(text)
+  ) {
+    const reflectionClause = selectReflectionClause(text);
+    if (reflectionClause && reflectionClause !== text) {
+      return specificClauseAcknowledgement(reflectionClause);
+    }
+  }
+  if (
     text.length > 22 ||
     /[，,；;：:]/.test(text) ||
     /[？?]/.test(childText) ||
@@ -257,6 +266,44 @@ function naturalAcknowledgementForChildText(childText: string): string {
     return `噢～原来是${text}呀！`;
   }
   return `噢～原来${text}呀！`;
+}
+
+function selectReflectionClause(text: string): string | null {
+  const clauses = text
+    .split(/[，,；;：:。！？!?]/)
+    .map((clause) => clause.trim())
+    .filter(Boolean);
+  return clauses.find(
+    (clause) =>
+      clause.length >= 4 &&
+      clause.length <= 22 &&
+      !/^(我|我的|我们|我们的)/.test(clause),
+  ) ?? null;
+}
+
+function specificClauseAcknowledgement(clause: string): string {
+  if (
+    clause.startsWith("因为") ||
+    clause.startsWith("是因为") ||
+    clause.endsWith("来的") ||
+    /^(坐|乘|用|从|在)/.test(clause)
+  ) {
+    return clause.startsWith("因为")
+      ? `噢～原来是${clause}呀！`
+      : clause.startsWith("是因为")
+        ? `噢～原来${clause}呀！`
+        : `噢～原来是${clause}呀！`;
+  }
+  const options = [
+    `噢～原来${clause}呀！`,
+    `哦～看来${clause}！`,
+    `好呀～原来${clause}！`,
+  ];
+  const index = [...clause].reduce(
+    (total, character) => total + (character.codePointAt(0) ?? 0),
+    0,
+  ) % options.length;
+  return options[index];
 }
 
 function genericAcknowledgement(text: string): string {
