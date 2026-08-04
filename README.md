@@ -25,8 +25,8 @@ KidMagic V2 是一个帮助儿童讲述、补充并发展故事的本地网页 D
 ### 2. 下载并安装
 
 ```bash
-git clone <repository-url>
-cd kidmagic-demo
+git clone https://github.com/xFunnyPlay/kidmagic-v2-story-demo.git
+cd kidmagic-v2-story-demo
 npm ci
 ```
 
