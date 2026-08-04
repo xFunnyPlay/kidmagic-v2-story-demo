@@ -216,6 +216,12 @@ export type GuideRequest = {
   hookProgress: HookProgressState;
 };
 
+export type StoryDraft = {
+  background: string;
+  childContributions: string[];
+  text: string;
+};
+
 export type StreamDebug = {
   localControllerMs: number;
   firstContentMs: number | null;
@@ -263,5 +269,6 @@ export type GuideStreamEvent =
       hookProgress: HookProgressState;
       contract: TurnContract;
       decision: HookAwareTurnDecision | null;
+      storyDraft: StoryDraft | null;
       debug: StreamDebug;
     };

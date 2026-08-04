@@ -26,6 +26,7 @@ import type {
   GuideStreamEvent,
   HookAwareTurnDecision,
   HookProgressState,
+  StoryDraft,
   StoryScenario,
   StreamDebug,
   TurnContract,
@@ -63,6 +64,7 @@ export default function Home() {
   );
   const [contract, setContract] = useState<TurnContract | null>(null);
   const [decision, setDecision] = useState<HookAwareTurnDecision | null>(null);
+  const [storyDraft, setStoryDraft] = useState<StoryDraft | null>(null);
   const [debug, setDebug] = useState<StreamDebug | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const typewriterRef = useRef<TypewriterQueue | null>(null);
@@ -92,6 +94,7 @@ export default function Home() {
     setHookProgress(INITIAL_HOOK_PROGRESS_STATE);
     setContract(null);
     setDecision(null);
+    setStoryDraft(null);
     setDebug(null);
   }
 
@@ -117,6 +120,7 @@ export default function Home() {
     setHookProgress(INITIAL_HOOK_PROGRESS_STATE);
     setContract(null);
     setDecision(null);
+    setStoryDraft(null);
     setDebug(null);
   }
 
@@ -208,6 +212,7 @@ export default function Home() {
             setHookProgress(streamEvent.hookProgress);
             setContract(streamEvent.contract);
             setDecision(streamEvent.decision);
+            setStoryDraft(streamEvent.storyDraft);
             setDebug(streamEvent.debug);
           }
         }
@@ -384,6 +389,19 @@ export default function Home() {
                   </p>
                 </div>
               ))}
+
+              {storyDraft && (
+                <section
+                  aria-label="故事整理"
+                  className={styles.storyDraftCard}
+                >
+                  <p className={styles.storyDraftLabel}>儿童故事整理</p>
+                  <p className={styles.storyDraftText}>{storyDraft.text}</p>
+                  <p className={styles.storyDraftNote}>
+                    只整理系统背景和儿童表达，没有补写新的剧情。
+                  </p>
+                </section>
+              )}
 
               <div ref={messagesEndRef} />
             </div>

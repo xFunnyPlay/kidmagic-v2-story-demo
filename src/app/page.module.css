@@ -126,6 +126,40 @@
   box-shadow: 0 5px 14px rgba(72, 112, 89, 0.16);
 }
 
+.storyDraftCard {
+  margin-top: 4px;
+  padding: 18px;
+  border: 1px solid #d9e5dc;
+  border-radius: 18px;
+  background: #f3f8f4;
+}
+
+.storyDraftLabel,
+.storyDraftText,
+.storyDraftNote {
+  margin: 0;
+}
+
+.storyDraftLabel {
+  color: #52715f;
+  font-size: 13px;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+}
+
+.storyDraftText {
+  margin-top: 8px;
+  color: #403a34;
+  line-height: 1.7;
+}
+
+.storyDraftNote {
+  margin-top: 10px;
+  color: #81776b;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .thinking {
   color: #84796d;
 }

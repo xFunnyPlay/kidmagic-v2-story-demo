@@ -18,6 +18,7 @@ import {
   buildHookAwareSystemPrompt,
 } from "../../../lib/hook-prompt.ts";
 import { normalizeStoryScenario } from "../../../lib/story-scenario.ts";
+import { buildStoryDraft } from "../../../lib/story-draft.ts";
 import {
   getPublishedStoryMapSnapshot,
   submitIncrementalStoryMapPlanning,
@@ -464,6 +465,10 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
     hookProgress: nextHookProgress,
     contract: selection.contract,
     decision,
+    storyDraft:
+      nextHookProgress.phase === "WRAP"
+        ? buildStoryDraft(scenario, childContext)
+        : null,
     debug,
   });
   controller.close();

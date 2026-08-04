@@ -134,6 +134,7 @@ test("purpose: first child turn creates A1 with one model request", async () => 
     );
     assert.equal(done.decision.nextMove, "ASK_NEW_HOOK");
     assert.equal(done.debug.decisionStatus, "ok");
+    assert.equal(done.storyDraft, null);
     assert.equal(done.debug.decisionReason, "new_hook_recorded");
     assert.equal(done.hookProgress.activeHookId, "hook-1");
     assert.equal(done.hookProgress.hooks[0].status, "COVERAGE_ASKED");
@@ -486,6 +487,8 @@ test("purpose: the third consecutive I-don't-know wraps locally without another 
     assert.equal(done.debug.modelFirstContentMs, null);
     assert.equal(/[?？]/.test(reply), false);
     assert.match(reply, /故事/);
+    assert.equal(done.storyDraft.background, SCENARIO.background);
+    assert.doesNotMatch(done.storyDraft.text, /我还是不知道/);
   } finally {
     globalThis.fetch = originalFetch;
     restoreTestEnv(originalEnv);
@@ -524,6 +527,8 @@ test("purpose: an explicit child stop closes locally without calling the model",
     assert.equal(done.hookProgress.phase, "WRAP");
     assert.equal(done.debug.decisionStatus, "ok");
     assert.equal(/[?？]/.test(reply), false);
+    assert.equal(done.storyDraft.text, SCENARIO.background);
+    assert.doesNotMatch(done.storyDraft.text, /我不想继续了/);
   } finally {
     globalThis.fetch = originalFetch;
     restoreTestEnv(originalEnv);
