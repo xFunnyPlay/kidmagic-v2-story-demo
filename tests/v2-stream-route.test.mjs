@@ -653,7 +653,7 @@ test("purpose: incomplete model output preserves Coverage progress", async () =>
   }
 });
 
-test("purpose: background Story Map does not block turn one, controls a later question, then stops when exhausted", async () => {
+test("purpose: an exhausted Story Map does not end an engaged child's story", async () => {
   const originalFetch = globalThis.fetch;
   const originalEnv = captureEnv();
   const sessionId = `story-map-route-${Date.now()}`;
@@ -682,6 +682,14 @@ test("purpose: background Story Map does not block turn one, controls a later qu
     anchor: "会发光的屋子",
     focus: "屋子发光的原因",
     question: "这个屋子为什么会发光呀？",
+  };
+  const continuedSelection = {
+    mode: "NEW_COVERAGE",
+    targetHookId: null,
+    hookType: "RELATION_CHANGE",
+    anchor: "照亮小城的街道",
+    focus: "小城居民得到帮助后的变化",
+    question: "小城的居民看到街道重新亮起来后怎么样了呀？",
   };
   const plannerOutput = {
     known: [],
@@ -715,7 +723,9 @@ test("purpose: background Story Map does not block turn one, controls a later qu
     foregroundRequestCount += 1;
     const selection = foregroundRequestCount === 1
       ? firstSelection
-      : mapSelection;
+      : foregroundRequestCount === 2
+        ? mapSelection
+        : continuedSelection;
     return openAIResponse(
       modelDecision({
         previousHookOutcome:
@@ -800,7 +810,7 @@ test("purpose: background Story Map does not block turn one, controls a later qu
     }
     assert.equal(published?.lastFinalizedTurnId, 2);
 
-    const foregroundCountBeforeStop = foregroundRequestCount;
+    const foregroundCountBeforeContinuation = foregroundRequestCount;
     const thirdResponse = await POST(
       guideRequest({
         message: "因为它会收集白天的阳光",
@@ -818,17 +828,19 @@ test("purpose: background Story Map does not block turn one, controls a later qu
     );
     const thirdEvents = parseEvents(await thirdResponse.text());
     const thirdDone = thirdEvents.at(-1);
-    const thirdReply = thirdEvents
-      .filter((event) => event.type === "delta")
-      .map((event) => event.text)
-      .join("");
-
-    assert.equal(foregroundRequestCount, foregroundCountBeforeStop);
-    assert.equal(thirdDone.decision.nextMove, "WRAP_UP");
-    assert.equal(thirdDone.hookProgress.phase, "WRAP");
-    assert.equal(thirdDone.hookProgress.activeHookId, null);
-    assert.equal(/[?？]/.test(thirdReply), false);
-    assert.match(thirdReply, /重要部分.*完整/);
+    assert.equal(
+      foregroundRequestCount,
+      foregroundCountBeforeContinuation + 1,
+    );
+    assert.equal(thirdDone.debug.storyMapGuidanceStatus, "exhausted");
+    assert.equal(thirdDone.decision.nextMove, "ASK_NEW_HOOK");
+    assert.equal(
+      thirdDone.decision.hookSelection.focus,
+      continuedSelection.focus,
+    );
+    assert.equal(thirdDone.hookProgress.phase, "COVERAGE");
+    assert.notEqual(thirdDone.hookProgress.activeHookId, null);
+    assert.equal(thirdDone.storyDraft, null);
   } finally {
     globalThis.fetch = originalFetch;
     restoreTestEnv(originalEnv);
