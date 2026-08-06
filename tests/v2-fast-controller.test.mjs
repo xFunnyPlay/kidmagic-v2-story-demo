@@ -344,7 +344,9 @@ test("fast acknowledgement stays local while the model returns one decision", ()
   const acknowledgement = fastAcknowledgementForContract(result.contract);
   const prompt = buildV2SystemPrompt(result.contract, TEST_SCENARIO);
 
-  assert.equal(acknowledgement, "哇～我听明白这个故事啦！");
+  assert.match(acknowledgement, /小钟叫滴答/);
+  assert.doesNotMatch(acknowledgement, /我听明白这个故事/);
+  assert.doesNotMatch(acknowledgement, /[？?]/);
   assert.match(prompt, /页面已经先显示/);
   assert.match(prompt, /不要重复页面已经显示的承接句/);
   assert.match(prompt, /输出严格 JSON/);

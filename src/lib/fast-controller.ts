@@ -215,9 +215,7 @@ export function fastAcknowledgementForContract(
     case "PAUSE":
       return "没关系～这个地方可以先不想。";
     case "GUIDE":
-      return contract.guidance.dimension === "STORY_HOOK"
-        ? "哇～我听明白这个故事啦！"
-        : naturalAcknowledgementForChildText(contract.anchor);
+      return naturalAcknowledgementForChildText(contract.anchor);
   }
 }
 
