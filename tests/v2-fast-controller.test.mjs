@@ -117,6 +117,28 @@ test("explicit stop closes without another question", () => {
   assert.equal(result.contract.questionBudget, 0);
 });
 
+test("natural requests to finish or organize the story close without another question", () => {
+  for (const childText of [
+    "这个故事我已经讲完了，请帮我整理吧。",
+    "我已经说完了。",
+    "请帮我整理成一个完整的故事吧。",
+  ]) {
+    const result = selectTurnContract(childText, INITIAL_V2_STATE, 1);
+    assert.equal(result.contract.move, "CLOSE", childText);
+    assert.equal(result.contract.reason, "child_stop_or_finish", childText);
+  }
+});
+
+test("a story event after the words '故事讲完了' is not mistaken for child stop", () => {
+  const result = selectTurnContract(
+    "故事讲完了以后，书页上出现了一幅画。",
+    INITIAL_V2_STATE,
+    1,
+  );
+
+  assert.equal(result.contract.move, "GUIDE");
+});
+
 test("a story detail containing '没有了' is not mistaken for a session stop", () => {
   const result = selectTurnContract(
     "后来他的魔法没有了",
@@ -322,7 +344,9 @@ test("fast acknowledgement stays local while the model returns one decision", ()
   const acknowledgement = fastAcknowledgementForContract(result.contract);
   const prompt = buildV2SystemPrompt(result.contract, TEST_SCENARIO);
 
-  assert.equal(acknowledgement, "哇～我听明白这个故事啦！");
+  assert.match(acknowledgement, /小钟叫滴答/);
+  assert.doesNotMatch(acknowledgement, /我听明白这个故事/);
+  assert.doesNotMatch(acknowledgement, /[？?]/);
   assert.match(prompt, /页面已经先显示/);
   assert.match(prompt, /不要重复页面已经显示的承接句/);
   assert.match(prompt, /输出严格 JSON/);

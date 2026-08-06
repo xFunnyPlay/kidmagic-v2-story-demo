@@ -58,7 +58,7 @@ export function selectTurnContract(
     };
   }
 
-  if (looksLikeStop(text)) {
+  if (isExplicitStopText(text)) {
     const contract = buildContract({
       move: "CLOSE",
       acknowledgement: "STOP",
@@ -215,9 +215,7 @@ export function fastAcknowledgementForContract(
     case "PAUSE":
       return "没关系～这个地方可以先不想。";
     case "GUIDE":
-      return contract.guidance.dimension === "STORY_HOOK"
-        ? "哇～我听明白这个故事啦！"
-        : naturalAcknowledgementForChildText(contract.anchor);
+      return naturalAcknowledgementForChildText(contract.anchor);
   }
 }
 
@@ -453,22 +451,21 @@ function looksLikeRichNarrative(text: string): boolean {
   );
 }
 
-function looksLikeStop(text: string): boolean {
+export function isExplicitStopText(value: string): boolean {
+  const text = normalizeText(value);
   const standalone = text.replace(/[。！!？?～~\s]+$/g, "");
   if (standalone === "没有了" || standalone === "没了") {
     return true;
   }
   return [
-    "我不想继续",
-    "我不想说",
-    "不聊了",
-    "不玩了",
-    "结束吧",
-    "先到这里",
-    "就这样吧",
-    "我讲完了",
-    "故事讲完了",
-  ].some((phrase) => text.includes(phrase));
+    /^(?:我)?不想(?:再)?(?:继续|说|讲|聊|玩)(?:了|啦|啊|呀|呢)?(?:[，,。！!？?]|$)/,
+    /^(?:不聊|不玩)(?:了|啦|啊|呀|呢)?(?:[，,。！!？?]|$)/,
+    /^(?:请)?(?:先)?(?:结束|停止)(?:吧|了|啦)?(?:[，,。！!？?]|$)/,
+    /^(?:我们)?(?:先)?(?:到这里|就到这里|就这样)(?:吧|了|啦)?(?:[，,。！!？?]|$)/,
+    /^(?:这个|这次)?(?:故事)?我(?:已经|都|也)?(?:讲完|说完|讲好)(?:了|啦)?(?:[，,。！!？?]|$)/,
+    /^(?:这个|这次)?故事(?:已经)?(?:讲完|说完|结束)(?:了|啦)?(?:[，,。！!？?]|$)/,
+    /^(?:请|可以|现在|那就)?(?:帮我|给我)整理(?:一下|成(?:一个)?(?:完整的?)?故事)?(?:吧|了|啦)?(?:[，,。！!？?]|$)/,
+  ].some((pattern) => pattern.test(text));
 }
 
 function looksLikeCorrection(text: string): boolean {

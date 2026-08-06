@@ -248,13 +248,10 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
       ? storyMapGuidance.target.need
       : null;
 
-  const localClosingDecision =
-    buildLocalClosingDecision(selection.contract, hookProgress) ??
-    buildStoryMapClosingDecision(
-      selection.contract,
-      hookProgress,
-      storyMapGuidance,
-    );
+  const localClosingDecision = buildLocalClosingDecision(
+    selection.contract,
+    hookProgress,
+  );
   if (localClosingDecision) {
     const transition = applyHookAwareDecision(
       hookProgress,
@@ -499,17 +496,6 @@ async function streamModelReply(input: StreamModelInput): Promise<void> {
     totalLatencyMs: debug.totalLatencyMs,
     error,
   });
-}
-
-function buildStoryMapClosingDecision(
-  contract: ReturnType<typeof selectTurnContract>["contract"],
-  hookProgress: HookProgressState,
-  guidance: ReturnType<typeof selectPublishedStoryMapGuidance>,
-): HookAwareTurnDecision | null {
-  if (guidance.status !== "exhausted" || contract.move === "CLOSE") {
-    return null;
-  }
-  return buildNoUsableStoryMapTargetClosingDecision(contract, hookProgress);
 }
 
 function buildNoUsableStoryMapTargetClosingDecision(
