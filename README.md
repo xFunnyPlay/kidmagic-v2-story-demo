@@ -10,14 +10,7 @@ KidMagic V2 是一个帮助儿童讲述、补充并发展故事的本地网页 D
 
 当前版本是文本 Demo，不依赖旧 V0 实时语音系统。
 
-项目演进、当前限制和后续开发建议见：
 
-[阶段性汇报与后续建议](./PROJECT_HANDOFF_REPORT.md)
-
-正式汇报文件：
-
-- [KidMagic V2 项目总结与交接报告（Word）](./docs/KidMagic_V2_项目总结与交接报告.docx)
-- [KidMagic V2 项目总结与交接报告（PDF）](./docs/KidMagic_V2_项目总结与交接报告.pdf)
 
 ## 快速开始
 
