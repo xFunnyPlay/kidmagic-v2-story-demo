@@ -511,7 +511,7 @@ test("purpose: an explicit child stop closes locally without calling the model",
     );
     const response = await POST(
       guideRequest({
-        message: "我不想继续了",
+        message: "这个故事我已经讲完了，请帮我整理吧。",
       }),
     );
     const events = parseEvents(await response.text());
@@ -528,7 +528,7 @@ test("purpose: an explicit child stop closes locally without calling the model",
     assert.equal(done.debug.decisionStatus, "ok");
     assert.equal(/[?？]/.test(reply), false);
     assert.equal(done.storyDraft.text, SCENARIO.background);
-    assert.doesNotMatch(done.storyDraft.text, /我不想继续了/);
+    assert.doesNotMatch(done.storyDraft.text, /已经讲完|帮我整理/);
   } finally {
     globalThis.fetch = originalFetch;
     restoreTestEnv(originalEnv);

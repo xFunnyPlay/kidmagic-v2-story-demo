@@ -40,9 +40,11 @@ test("story draft ignores stuck, stop, confirmation, and duplicate turns", () =>
       "嗯嗯",
       "大侠戴着黄色面罩",
       "我不想继续了",
+      "这个故事我已经讲完了，请帮我整理吧。",
+      "请帮我整理成一个完整的故事吧。",
     ].join("\n"),
   );
 
   assert.deepEqual(draft.childContributions, ["大侠戴着黄色面罩。"]);
-  assert.doesNotMatch(draft.text, /不知道|不想继续|嗯嗯/);
+  assert.doesNotMatch(draft.text, /不知道|不想继续|已经讲完|帮我整理|嗯嗯/);
 });

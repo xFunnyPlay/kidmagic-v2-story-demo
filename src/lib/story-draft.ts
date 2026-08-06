@@ -1,4 +1,5 @@
 import type { StoryDraft, StoryScenario } from "../types/v2.ts";
+import { isExplicitStopText } from "./fast-controller.ts";
 
 export function buildStoryDraft(
   scenario: StoryScenario,
@@ -24,6 +25,7 @@ export function buildStoryDraft(
 function isStoryContribution(text: string): boolean {
   const comparable = text.replace(/[。！!？?～~]+$/g, "").trim();
   if (!comparable) return false;
+  if (isExplicitStopText(text)) return false;
   if (
     /^(?:我(?:还是|也|真的)?\s*)?(?:不知道|不清楚|没想好|没有想好|没想过|没有想过|没有|没了|没有了)$/.test(
       comparable,
